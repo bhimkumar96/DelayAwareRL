@@ -1,0 +1,14 @@
+{
+  "name": "cstr_ppo_unaware_d4_s3",
+  "plant": "cstr",
+  "algo": "PPO",
+  "d": 4,
+  "obs": "unaware",
+  "seed": 3,
+  "steps": 500000,
+  "wall_seconds": 600.6,
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "sb3": "2.9.2"
+  }
+}

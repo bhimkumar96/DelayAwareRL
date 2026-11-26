@@ -1,0 +1,5 @@
+# Preserve exact bytes: data and source hashes are recorded in provenance files.
+* -text
+*.pdf binary
+*.png binary
+*.zip binary

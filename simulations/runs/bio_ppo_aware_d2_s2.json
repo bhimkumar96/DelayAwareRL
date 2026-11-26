@@ -1,0 +1,14 @@
+{
+  "name": "bio_ppo_aware_d2_s2",
+  "plant": "bio",
+  "algo": "PPO",
+  "d": 2,
+  "obs": "aware",
+  "seed": 2,
+  "steps": 500000,
+  "wall_seconds": 567.4,
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "sb3": "2.9.2"
+  }
+}

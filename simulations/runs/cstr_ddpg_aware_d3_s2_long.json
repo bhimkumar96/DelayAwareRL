@@ -1,0 +1,14 @@
+{
+  "name": "cstr_ddpg_aware_d3_s2_long",
+  "plant": "cstr",
+  "algo": "DDPG",
+  "d": 3,
+  "obs": "aware",
+  "seed": 2,
+  "steps": 300000,
+  "wall_seconds": 3653.7,
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "sb3": "2.9.2"
+  }
+}

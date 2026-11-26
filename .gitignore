@@ -1,0 +1,21 @@
+# Keep simulation results, figures, datasets and trained checkpoints versioned.
+# Exclude only transient tooling and LaTeX build products.
+.github_sync/
+.paper_data_staging/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+**/build/
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+*.toc
+*.lof
+*.lot
+*.tmp
+.DS_Store
+Thumbs.db

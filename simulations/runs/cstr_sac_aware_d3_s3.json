@@ -1,0 +1,14 @@
+{
+  "name": "cstr_sac_aware_d3_s3",
+  "plant": "cstr",
+  "algo": "SAC",
+  "d": 3,
+  "obs": "aware",
+  "seed": 3,
+  "steps": 60000,
+  "wall_seconds": 3751.2,
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "sb3": "2.9.2"
+  }
+}

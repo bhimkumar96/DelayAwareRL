@@ -1,0 +1,14 @@
+{
+  "name": "cstr_ppo_aware_d2_s2",
+  "plant": "cstr",
+  "algo": "PPO",
+  "d": 2,
+  "obs": "aware",
+  "seed": 2,
+  "steps": 500000,
+  "wall_seconds": 596.2,
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "sb3": "2.9.2"
+  }
+}

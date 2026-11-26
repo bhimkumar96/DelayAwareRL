@@ -1,0 +1,1205 @@
+\documentclass[journal]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx,booktabs,multirow,array}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage{placeins}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{simulations/figures/}}
+\setlength{\emergencystretch}{1.5em}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\newtheorem{remark}[theorem]{Remark}
+\renewcommand{\thetheorem}{\arabic{section}.\arabic{theorem}}
+
+\newcommand{\sat}{\operatorname{sat}}
+\newcommand{\dist}{\operatorname{dist}}
+
+\begin{document}
+\title{Delay-Aware Reinforcement Learning for Practical Stabilisation of Nonlinear Switched Systems with Input Delay}
+\author{Bhim Kumar, Karl Kruusam\"ae, and Arun Kumar Singh
+\thanks{This work is funded by the Estonian Research Council under the grant scheme Mobilitas 3.0 with project no.\ MOB3JD1524.}
+\thanks{The authors are with the Institute of Technology, University of Tartu, Estonia (e-mail: bhim.kumar@ut.ee, karl.kruusamae@ut.ee, arun.singh@ut.ee).}}
+\maketitle
+
+\begin{abstract}
+This paper investigates the practical stabilisation of nonlinear switched
+systems with a constant input delay and externally imposed switching. We
+design a reinforcement learning controller whose observation contains the
+pending commands, the active mode and a finite history of measured errors.
+First, we bound the difference between modal predictions in terms of the
+input delay and the separation between the subsystem maps. Next, we use a
+Lyapunov--Krasovskii functional to derive a local practical exponential
+estimate under average dwell-time switching, with an explicit dependence
+on the uniform error between the trained actor and a stabilising predictor
+policy. We obtain conditions for periodic and arbitrary switching and give
+a finite-cover test for the actor inequalities. Finally, we investigate
+SAC, PPO and DDPG on a continuous stirred-tank reactor and a Haldane
+bioreactor. The simulations compare regulation, control variation and
+settling with and without access to the pending commands.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Reinforcement learning, nonlinear switched systems, input delay, predictor feedback, average dwell time, process control.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{S}{witched} systems describe processes that operate under a
+finite number of dynamical modes. In process control, a change in the feed,
+raw material or production schedule can activate a different mode. We
+consider the setting in which the process schedule specifies the mode and
+the controller computes the continuous input. Even when each mode is
+stable under its own feedback law, the sequence of mode changes can affect
+closed-loop stability. Multiple Lyapunov functions and average dwell-time
+(ADT) conditions quantify the balance between decay within a mode and
+growth at a switch~\cite{liberzon2003,hespanha1999,morse1996,branicky1998,shorten2007,zhao2012}. The input may reach the plant after a transport, actuator or communication
+delay. During this interval the operating mode may change, so the applied
+command can reflect measurements taken under a different mode. Predictor
+feedback accounts for the effect of pending inputs, and Lyapunov--Krasovskii
+functionals give a means of analysing the resulting delayed
+dynamics~\cite{artstein1982,krstic2009,fridman2014}. For switched delay
+systems, the comparison between successive mode-dependent functionals is
+also important~\cite{sun2006}.
+
+Reinforcement learning (RL) provides a way to construct continuous feedback
+from interaction data. Representative algorithms include deep deterministic
+policy gradient (DDPG)~\cite{lillicrap2016}, proximal policy optimisation
+(PPO)~\cite{schulman2017}, and soft actor--critic
+(SAC)~\cite{haarnoja2018,sutton2018}. Stability guarantees have also been
+studied in model-based safe RL~\cite{berkenkamp2017}. In switched systems,
+designs have used adaptive actor--critic updates under ADT~\cite{zhang2021adt},
+joint switching and input decisions~\cite{li2023}, model-based value
+approximation~\cite{greene2020}, observer-based control~\cite{yan2024}, and
+learned transition models~\cite{fan2024}. Adaptive neural backstepping
+addresses delayed inputs in structured switched nonlinear plants~\cite{niu2018}.
+Here the mode is prescribed externally, and the analysis concerns the
+continuous input produced by a trained actor with fixed parameters.
+
+For delayed decision processes, including the pending actions in the
+state gives a Markov representation~\cite{katsikopoulos2003,bouteiller2021,chen2021}.
+Learning-based adaptive optimal control has been studied for linear
+time-delay systems~\cite{cui2024}. For deterministic dynamics, the predicted
+state can also give a delay-free representation of the decision
+problem~\cite{walsh2009,derman2021,lee2026}. Predictor constructions have
+been developed for linear switched systems~\cite{katsanikakis2025a,katsanikakis2025b}
+and for nonlinear linearisation~\cite{shu2026}. With neural-operator
+prediction, the final regulation error can depend on the predictor
+approximation error~\cite{bhan2025}. In the present study, the relevant
+approximation quantity is the difference between the learned command
+and an analytical predictor feedback command. We relate this difference
+and the change of modal prediction to the decay of the augmented loop.
+
+These studies motivate the following question. Under what conditions on
+the delay, the switching signal and the approximation error does a fixed
+RL actor regulate the nonlinear plant and its pending commands? We study
+this question by writing the delay as a queue in the sampled closed loop.
+This representation lets us compare the issued command with an analytical
+predictor feedback and derive a switching condition for the resulting
+plant--queue dynamics. The principal contributions are as follows.
+\begin{itemize}
+\item A bound on the difference between modal predictions. The coefficient
+$\Lambda_d\le\tfrac{d(d+3)}{2}L^{d-1}\nu$ relates this difference to the
+delay length and the separation of the sampled subsystem maps.
+\item A local practical exponential stability result for actors uniformly close to the predictor policy. It gives an explicit delay-dependent ADT threshold and an error bound proportional to the policy tolerance.
+\item A finite-cover condition turns sampled policy and Lyapunov residuals into uniform inequalities on a compact verification region.
+\item Two process-control applications compare the trained actors and the
+predictor reference. Matched PPO experiments quantify the effect of
+observing the pending commands at different delays.
+\end{itemize}
+Section~\ref{sec:problem} formulates the problem and reviews the preliminary results. Sections~\ref{sec:design} and~\ref{sec:main} present the controller and stability analysis. Section~\ref{sec:app} reports the process-control studies, and Section~\ref{sec:conclusion} concludes the paper.
+
+\textit{Notation:} $\|\cdot\|$ is the Euclidean norm, $\lambda_{\min}(\cdot)$ and $\lambda_{\max}(\cdot)$ are the smallest and largest eigenvalues of a symmetric matrix, and $\dist(z,\mathcal S)$ is the distance of $z$ from a set $\mathcal S$. The main symbols are listed in Table~\ref{tab:symbols}.
+\section{Problem Formulation and Preliminaries}\label{sec:problem}
+We first write the sampled plant and queue dynamics. We then collect the
+switch-count and fixed-mode results used in the stability analysis.
+\subsection{Plant and Sampled Closed Loop}
+Let us consider the following class of nonlinear switched systems with input delay:
+\begin{equation}\label{eq:plant}
+\dot x(t)=f_{\sigma(t)}\bigl(x(t),u(t-\tau)\bigr),\qquad t\ge0,
+\end{equation}
+where $x\in\mathbb R^n$, $u\in\mathbb R^p$, $\tau>0$, and $\sigma(t)\in\mathcal M=\{1,\dots,M\}$. An external supervisor selects $\sigma$; the controller selects only $u$. Hence, $u(t-\tau)$ may have been generated in a different mode. Let $u\in\mathbb U:=\{u:u_{\min}\le u\le u_{\max}\}$ and let $\mathcal X$ be compact.
+
+\begin{assumption}\label{ass:regular}
+Every $f_m$ is locally Lipschitz in $(x,u)$, and the one-sample flows exist on the domains where they are used. There is an operating point $(x^\star,u^\star)$ in the interior of $\mathcal X\times\mathbb U$ with $f_m(x^\star,u^\star)=0$ for all $m\in\mathcal M$.
+\end{assumption}
+
+Let $e:=x-x^\star$, $v:=u-u^\star$, $t_k=k\Delta$, and $\tau=d\Delta$. The input and mode are constant on each sample. Consider the one-sample map defined by $F_m(e,v)$, with $F_m(0,0)=0$. The pending commands form the queue
+\begin{equation}\label{eq:queue}
+q_k:=\bigl(q_k^{(1)},\dots,q_k^{(d)}\bigr)=\bigl(v_{k-d},\dots,v_{k-1}\bigr),
+\end{equation}
+from oldest to newest. The bounded memory $\xi_k$ contains recent errors and the previous-mode summary. The exact sampled dynamics are
+\begin{equation}\label{eq:augmented}
+\begin{aligned}
+e_{k+1}&=F_{\sigma_k}\bigl(e_k,q_k^{(1)}\bigr),\\
+q_{k+1}&=\bigl(q_k^{(2)},\dots,q_k^{(d)},v_k\bigr).
+\end{aligned}
+\end{equation}
+Let $z_k:=(e_k,q_k,\xi_k)$ and $\zeta_k:=(e_k,q_k)$. Equation~\eqref{eq:augmented} is exact at the sampling instants. For $d=0$, the plant receives $v_k$ directly and the queue is empty. Fig.~\ref{fig:loop} shows the closed loop.
+\begin{figure}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[>=Stealth, node distance=1.0cm and 1.1cm,
+  blk/.style={draw, rounded corners, minimum width=2.5cm, minimum height=0.95cm, align=center, fill=gray!8}]
+\node[blk] (actor) {RL actor $\pi_\theta$\\(no model)};
+\node[blk, right=of actor] (queue) {Queue $q_k$\\($d$ samples)};
+\node[blk, right=of queue] (plant) {Switched plant\\$F_{\sigma_k}(e_k,q_k^{(1)})$};
+\node[blk, above=0.8cm of plant] (sup) {Supervisor};
+\draw[->, thick] (actor) -- node[above]{$v_k$} (queue);
+\draw[->, thick] (queue) -- node[above]{$q_k^{(1)}$} (plant);
+\draw[->, thick] (sup) -- node[right]{$\sigma_k$} (plant);
+\draw[->, thick] (sup.west) -| node[pos=0.25, above]{$\sigma_k$} (actor.north);
+\draw[->, thick] (plant.south) -- ++(0,-0.75) -| node[pos=0.25, below]{$e_k$} (actor.south);
+\draw[->, thick, dashed] (queue.south) -- ++(0,-0.4) -| node[pos=0.3, above]{$q_k$} ([xshift=6mm]actor.south);
+\end{tikzpicture}}
+\caption{Delay-aware RL closed loop.}\label{fig:loop}
+\end{figure}
+The finite-history state $\xi_k$ stores past errors and switching
+information. Even after the plant reaches its operating point, these stored
+values need not be zero. Therefore, regulation is described with respect to
+a set rather than the origin of the complete augmented state. Let $\Xi$
+denote the admissible bounded set of memory values. Since $e=x-x^\star$ and
+every component of $q$ is an input deviation from $u^\star$, define
+\begin{equation}\label{eq:A}
+\mathcal A:=\bigl\{z=(e,q,\xi):e=0,\ q=0,\ \xi\in\Xi\bigr\}.
+\end{equation}
+Thus, $z\in\mathcal A$ means that the physical state is at $x^\star$ and all
+commands in the delay queue are equal to $u^\star$, while the actor may retain
+any admissible history. For $z=(e,q,\xi)$ with $\xi\in\Xi$, the closest point
+in $\mathcal A$ is $(0,0,\xi)$. Hence, under the Euclidean product norm,
+\begin{equation}\label{eq:distanceA}
+\dist(z,\mathcal A)=\bigl\|(e,q)\bigr\|=\|\zeta\|.
+\end{equation}
+Thus, the control objective is to achieve practical exponential stability of $\mathcal A$
+under the model-free actor. 
+\begin{table}
+\centering
+\caption{Main notation.}\label{tab:symbols}
+\footnotesize
+\begin{tabular}{@{}>{$}l<{$}l@{}}
+\toprule
+\text{Symbol} & Meaning\\
+\midrule
+e=x-x^\star,\ v=u-u^\star & state error, input deviation\\
+\sigma_k\in\mathcal M & active mode\\
+\tau=d\Delta & delay of $d$ samples of length $\Delta$\\
+F_m(e,v) & one-sample map of mode $m$\\
+q_k & queue of the $d$ pending commands\\
+z_k,\ \zeta_k & full state, physical state $(e_k,q_k)$\\
+o_k,\ \pi_\theta & observation, actor network\\
+\Pi_m(e,q) & predicted error after the queue has acted\\
+\kappa_m & delay-free reference feedback of mode $m$\\
+\varepsilon_\pi & distance of the actor from $\kappa_m\circ\Pi_m$\\
+\Lambda_d & mode-mismatch gain\\
+V_m & Lyapunov--Krasovskii functional\\
+\beta_d,\ \mu_d & decrease of $V$ per sample, growth at a switch\\
+h_a,\ N_0 & average dwell time, chatter bound (samples)\\
+h_a^*(d) & required average dwell time\\
+u_{\rm off},\ \rho & input offset of the actor, spectral radius\\
+\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Preliminaries}\label{sec:prelim}
+Let $s_k=1$ if $\sigma_{k+1}\neq\sigma_k$ and $s_k=0$ otherwise, and let $N_\sigma(a,b)=\sum_{k=a}^{b-1}s_k$ be the number of switches between the samples $a$ and $b$.
+
+\begin{definition}[\cite{hespanha1999}]\label{def:adt}
+A switching signal has the average dwell time $h_a>0$ with chatter bound $N_0\ge0$ if
+\begin{equation}\label{eq:adt}
+N_\sigma(a,b)\le N_0+\frac{b-a}{h_a},\qquad 0\le a\le b.
+\end{equation}
+\end{definition}
+A periodic signal with $n_P>0$ switches in $N_P$ samples admits $(N_0,h_a)=(n_P,N_P/n_P)$. A constant signal admits any $h_a>0$ with $N_0=0$. Every sampled switching signal admits $(N_0,h_a)=(0,1)$.
+\begin{definition}[\cite{khalil2002}]\label{def:pes}
+The set $\mathcal A$ is \emph{practically exponentially stable} with final error bound $\bar b\ge0$ if there exist $C\ge1$ and $\lambda>0$ such that
+\begin{equation}\label{eq:pes}
+\|\zeta_k\|^2\le C e^{-\lambda k}\|\zeta_0\|^2+\bar b^2,\qquad k\ge0.
+\end{equation}
+If $\bar b=0$, then $\mathcal A$ is exponentially stable.
+\end{definition}
+\begin{lemma}[\cite{hespanha1999,morse1996}]\label{lem:adt}
+Let $W_k\ge0$ satisfy $W_{k+1}\le\beta\mu^{s_k}W_k+\mu\delta$ with $\beta\in(0,1)$, $\mu\ge1$ and $\delta\ge0$. If~\eqref{eq:adt} holds and $\lambda:=-\ln\beta-(\ln\mu)/h_a>0$, then
+\begin{equation}\label{eq:adtlemma}
+W_k\le\mu^{N_0}e^{-\lambda k}W_0+\frac{\mu^{N_0+1}\delta}{1-e^{-\lambda}},\qquad k\ge0.
+\end{equation}
+\end{lemma}
+\begin{proof}
+On any interval from $a$ to $b$, \eqref{eq:adt} gives
+$\prod_{i=a}^{b-1}\beta\mu^{s_i}\le\mu^{N_0}e^{-\lambda(b-a)}$.
+Repeated substitution in the recursion gives a product over $[0,k)$ for
+$W_0$ and a product over $[i+1,k)$ for each residual $\mu\delta$ added at
+step $i$. Applying the product bound and summing the geometric series
+gives~\eqref{eq:adtlemma}. The same argument holds on any finite prefix
+on which the recursion is valid.
+\end{proof}
+For a mode $m$, let $p^{(0)}:=e$ and $p^{(i)}:=F_m(p^{(i-1)},q^{(i)})$, $i=1,\dots,d$, and define the predicted error
+\begin{equation}\label{eq:predictor}
+\Pi_m(e,q):=p^{(d)},
+\end{equation}
+with $\Pi_m(e,q)=e$ for $d=0$. For bounded $\ell_x,\ell_u\ge0$ and $\gamma\in(0,1)$, define
+\begin{align}
+J_m(z_0,\pi)&=\sum_{k=0}^{\infty}\gamma^k\bigl[\ell_x(e_{k+1})+\ell_u(v_k)\bigr],\label{eq:J}\\
+J_m^0(p_0)&=\min_{v_0,v_1,\dots}\sum_{j=0}^{\infty}\gamma^j\bigl[\ell_x(p_{j+1})+\gamma^{-d}\ell_u(v_j)\bigr],\label{eq:J0}
+\end{align}
+Here equation~\eqref{eq:J} follows~\eqref{eq:augmented} with $\sigma_k\equiv m$, while~\eqref{eq:J0} uses $p_{j+1}=F_m(p_j,v_j)$. Since $p_j=e_{j+d}$ and $p_0=\Pi_m(e_0,q_0)$, both problems have the same decision-dependent tail~\cite{artstein1982,katsikopoulos2003,walsh2009,lee2026}.
+
+\begin{lemma}[\cite{artstein1982,katsikopoulos2003,walsh2009,lee2026}]\label{lem:reduction}
+Fix mode $m$ and suppose $\kappa_m^0$ is an optimal feedback for~\eqref{eq:J0}, with the same admissible command set in both problems. Then $\pi_m^\star(z)=\kappa_m^0(\Pi_m(e,q))$ is optimal for~\eqref{eq:J}, and its optimal value is independent of $\xi$. If two admissible initialisations have identical queue-free observations but different unique optimal first commands, no policy using only that observation is optimal for both.
+\end{lemma}
+\begin{proof}
+The first $d$ state penalties depend only on $(e_0,q_0)$.
+Since $p_j=e_{j+d}$, the remaining cost, including all command penalties, equals
+\[
+\gamma^d\sum_{j=0}^{\infty}\gamma^j
+\bigl[\ell_x(p_{j+1})+\gamma^{-d}\ell_u(v_j)\bigr].
+\]
+Removing the fixed initial sum and the positive factor $\gamma^d$ gives
+\eqref{eq:J0}. The optimal value thus depends only on $(e_0,q_0)$.
+For the two initialisations in the last statement, a queue-free policy must
+choose the same first command, which cannot equal both unique optimal commands.
+\end{proof}
+
+\begin{remark}\label{rem:reduction}
+The queue gives the actor direct access to commands that are still in transit.
+Under switching, the fixed-mode predictor and the actual sequence of mode maps
+can differ, which motivates the mismatch analysis below.
+\end{remark}
+To examine the behaviour of a trained actor near the operating point, fix the active mode $m$ and any memory components not
+listed below. The part of the actor observation which varies locally is
+\begin{equation}\label{eq:s}
+\mathbf s_k:=\bigl(e_k,e_{k-1},\dots,e_{k-h+1},q_k\bigr),
+\qquad v_k=\hat\pi_m(\mathbf s_k).
+\end{equation}
+Here $h\ge2$ is the number of error samples retained. The value
+$u_{\rm off}:=\hat\pi_m(0)$ is the actor command-deviation offset at the operating point,
+and
+\[
+K_m^\pi:=\left.\frac{\partial\hat\pi_m}{\partial s}\right|_{s=0}
+\]
+is its local feedback gain. Consequently, the first-order expansion of the
+nonlinear actor is
+\begin{equation}\label{eq:actorlocal}
+v_k=u_{\rm off}+K_m^\pi\mathbf s_k+o(\|\mathbf s_k\|).
+\end{equation}
+Similarly, let
+$A_m:=\partial F_m/\partial e\,(0,0)$ and
+$B_m:=\partial F_m/\partial v\,(0,0)$. For an arbitrary linear gain $K$,
+the plant, error history and delay queue then evolve to first order as
+\begin{equation}\label{eq:linloop}
+\begin{aligned}
+e_{k+1}&=A_me_k+B_mq_k^{(1)},\\
+(e_k,\ldots,e_{k-h+1})&\mapsto(e_{k+1},e_k,\ldots,e_{k-h+2}),\\
+(q_k^{(1)},\ldots,q_k^{(d)})
+&\mapsto(q_k^{(2)},\ldots,q_k^{(d)},K\mathbf s_k).
+\end{aligned}
+\end{equation}
+Collecting these three relations gives a uniquely defined augmented matrix
+$M_m(K)$ such that $\mathbf s_{k+1}=M_m(K)\mathbf s_k$. In particular, when
+$u_{\rm off}=0$, the trained actor has the local closed-loop matrix
+$M_m(K_m^\pi)$. When $u_{\rm off}\neq0$, the local model is affine because
+the constant offset is inserted into the newest queue position.
+\begin{lemma}[\cite{khalil2002,manitius1979,artstein1982}]\label{lem:test}
+Let $d\ge1$, let $F_m$ be continuously differentiable near $(0,0)$, and hold the mode and context fixed. (i) If $u_{\rm off}\ne0$, the zero-error, zero-queue and zero-error-history point leaves $\mathcal A$ in one step. For any reference with $\kappa_m(0)=0$, the policy error there is $\|u_{\rm off}\|$. (ii) If $u_{\rm off}=0$ and $\hat\pi_m$ is continuously differentiable near zero, the origin of this fixed-context loop is locally exponentially stable for $\rho(M_m(K_m^\pi))<1$ and unstable for $\rho(M_m(K_m^\pi))>1$. (iii) If $A_m$ is invertible and $\kappa_m(p)=-K_mp$ near zero, the predictor loop has the eigenvalues of $A_m-B_mK_m$ and the remaining eigenvalues are zero.
+\end{lemma}
+\begin{proof}
+At $s=0$ the actor inserts $u_{\rm off}$ into the queue and the predictor is
+zero, which proves (i). In (ii) the origin is a fixed point and
+\eqref{eq:linloop} is its Jacobian, so the discrete-time linearisation
+criterion applies. For (iii), change coordinates from $e$ to the linear
+prediction $p=A_m^d e+\sum_{i=1}^d A_m^{d-i}B_mq^{(i)}$. This change is
+invertible. Then $p^+=(A_m-B_mK_m)p$, the queue shifts with newest entry
+$-K_mp$, and the error history shifts with input determined by $(p,q)$.
+The resulting matrix is block triangular, and the queue and history shift
+blocks are nilpotent.
+\end{proof}
+\section{Delay-Aware RL Controller}\label{sec:design}
+For a positive delay, at sample $k$ the plant receives the input
+$u^\star+q_k^{(1)}$, whereas the actor generates the deviation $v_k$ that
+will act after $d$ samples. Therefore, by Lemma~\ref{lem:reduction}, the
+actor observes both the finite error history and the complete input queue:
+\begin{equation}\label{eq:obs}
+\begin{aligned}
+o_k=\operatorname{col}\bigl(&\bar e_k,r_k^e,\Sigma^{-1}q_k,\chi_k^{\rm sw},\\
+&\bar e_{k-h+1:k},\chi_k^{\rm seg}\bigr),
+\end{aligned}
+\end{equation}
+where the scaling $\Sigma^{-1}$ is applied to each queued command,
+$\bar e_k$ is the scaled regulation error,
+$\Sigma:=\tfrac12\operatorname{diag}(u_{\max}-u_{\min})$, and $r_k^e$ is the
+scaled finite-difference error rate. The history block $\bar e_{k-h+1:k}$
+lists $h$ errors from oldest to newest. The switching block
+$\chi_k^{\rm sw}$ contains the active mode, observed-switch flag, elapsed
+dwell and recent switch count. The preceding-segment block
+$\chi_k^{\rm seg}$ stores its terminal errors and bounded mean-cost statistic.
+The actor uses current and past information. The delay-unaware
+comparison omits the queue block.
+
+The normalised network output is converted into an admissible input deviation
+by
+\begin{equation}\label{eq:policy}
+v_k=\pi(z_k):=\sat_{\mathbb V}\bigl(\Sigma\,\pi_\theta(o_k)\bigr),
+\qquad \mathbb V:=\mathbb U-u^\star,
+\end{equation}
+and the corresponding physical command is $u_k=u^\star+v_k$. The new
+deviation is appended to the queue as in~\eqref{eq:augmented}. After training,
+the actor uses only~\eqref{eq:obs}--\eqref{eq:policy}; no model, predictor or
+safety filter is evaluated online.
+
+The environment supplies the reward
+\begin{equation}\label{eq:reward}
+r_k=r_{\max}\Bigl(1-\frac{\ell_x(e_{k+1})+\ell_u(v_k)}{\bar\ell}\Bigr),
+\end{equation}
+where $\ell_x$ and $\ell_u$ are bounded, non-negative regulation and
+control penalties, and $r_{\max},\bar\ell>0$ are reward scales.
+Saturation enforces $u_k\in\mathbb U$. The applied input also lies in
+$\mathbb U$ if the initial queue contains admissible commands.
+Algorithm~\ref{alg:train} gives the complete procedure.
+\begin{algorithm}[t]
+\caption{Delay-aware RL training}\label{alg:train}
+\begin{algorithmic}[1]
+\Require delay $d\ge1$, history length $h\ge2$, switching families and RL algorithm
+\For{each episode}
+\State draw a switching signal, $x_0$ and an initial queue $q_0$
+\For{$k=0,\dots,N-1$}
+\State form $o_k$ and generate an exploratory $v_k$
+\State apply $u^\star+q_k^{(1)}$ in mode $\sigma_k$
+\State observe the transition; append $v_k$; compute $r_k$
+\State update the selected RL algorithm
+\EndFor
+\EndFor
+\State freeze $\theta$ and implement the deterministic policy~\eqref{eq:policy}
+\end{algorithmic}
+\end{algorithm}
+\section{Main Results}\label{sec:main}
+We first bound the mismatch between modal predictions. We then use this bound
+to obtain the stability condition and give a finite-cover verification test.
+\subsection{Commands Acting After a Switch}\label{sec:mismatch}
+The analytical feedback $\kappa_m(\Pi_m(e,q))$ provides a stabilising
+reference for certifying the trained actor. Their difference defines the
+policy error $\varepsilon_\pi$ and transfers the reference Lyapunov properties
+to the directly implemented model-free policy~\eqref{eq:policy}. Let
+$\mathcal D$ be a bounded neighbourhood of $\zeta=0$, let
+$\mathcal D^+\supseteq\mathcal D$ contain its admissible successors, and set
+$\mathcal P:=\bigcup_m\Pi_m(\mathcal D)$.
+
+\begin{assumption}\label{ass:ref}
+There exist $L_\Pi,c_\Pi>0$ and $\Lambda_d\ge0$, with $\Lambda_0=0$, such that, for all $\zeta\in\mathcal D^+$ and all modes $m,j$,
+\begin{equation}\label{eq:predbounds}
+\begin{gathered}
+\|\Pi_m(\zeta)\|\le L_\Pi\|\zeta\|,\qquad \|\zeta\|^2\le c_\Pi\bigl(\|\Pi_m(\zeta)\|^2+\|q\|^2\bigr),\\
+\|\Pi_j(\zeta)-\Pi_m(\zeta)\|\le\Lambda_d\|\zeta\|.
+\end{gathered}
+\end{equation}
+Moreover, there exist $P_m>0$ with $W_m(p):=p^\top P_mp$ and constants $\beta_0\in(0,1)$, $g,L_\kappa\ge0$, $\bar\varepsilon>0$ and $\mu_0\ge1$ such that, for all $p\in\mathcal P$, all $\|\epsilon\|\le\bar\varepsilon$ and all modes $m,j$,
+\begin{equation}\label{eq:refdecrease}
+\begin{gathered}
+W_m\bigl(F_m(p,\kappa_m(p)+\epsilon)\bigr)\le\beta_0W_m(p)+g\|\epsilon\|^2,\\
+\|\kappa_m(p)\|\le L_\kappa\|p\|,
+\end{gathered}
+\end{equation}
+and $W_j(p)\le\mu_0W_m(p)$ for every $p\in\mathbb R^n$ and all modes $m,j$.
+\end{assumption}
+Here $\Lambda_d$ is the mode-mismatch gain. The decrease in
+\eqref{eq:refdecrease} is a property required of the chosen reference. For background on the stability of discounted optimal feedback, see~\cite{postoyan2017}.
+
+\begin{lemma}\label{lem:mismatch}
+Let $d\ge1$, and let $\mathcal N$ be a bounded set containing $(0,0)$ and the pairs $(p^{(i-1)},q^{(i)})$, $i=1,\dots,d$, of the predictions of all modes from all $\zeta\in\mathcal D^+$. Let $L\ge1$ be such that, for all $(y,v),(y',v')\in\mathcal N$ and all modes $m$,
+\begin{equation}\label{eq:lipF}
+\|F_m(y,v)-F_m(y',v')\|\le L\|y-y'\|+L\|v-v'\|,
+\end{equation}
+and let
+\begin{equation}\label{eq:varpi}
+\nu:=\max_{m\neq j}\ \sup_{(y,v)\in\mathcal N\setminus\{0\}}\frac{\|F_j(y,v)-F_m(y,v)\|}{\|(y,v)\|}
+\end{equation}
+be the largest relative difference between the one-sample maps of two modes
+($\nu=0$ for a single mode). The first and third inequalities in
+\eqref{eq:predbounds} admit constants bounded by
+\begin{equation}\label{eq:Lambdabound}
+L_\Pi\le(d+1)L^{d},\qquad \Lambda_d\le\frac{d(d+3)}{2}\,L^{d-1}\nu.
+\end{equation}
+Moreover, if every $f_m$ is $L_f$-Lipschitz in $(x,u)$ and $\|f_j(x^\star+y,u^\star+v)-f_m(x^\star+y,u^\star+v)\|\le L_{\Delta f}\|(y,v)\|$ for all modes $m,j$ on a neighbourhood which contains the solutions from $\mathcal N$ over one sampling period, then $\nu\le L_{\Delta f}\Delta e^{L_f\Delta}$.
+\end{lemma}
+\begin{proof}
+First, we derive the bound on $L_\Pi$. Let $p_m^{(i)}$ denote the predictions~\eqref{eq:predictor} in mode $m$. Since $F_m(0,0)=0$, condition~\eqref{eq:lipF} gives
+\begin{equation}\label{eq:pf1}
+\begin{aligned}
+\|p_m^{(i)}\|&=\bigl\|F_m(p_m^{(i-1)},q^{(i)})-F_m(0,0)\bigr\|\\
+&\le L\|p_m^{(i-1)}\|+L\|q^{(i)}\|
+\end{aligned}
+\end{equation}
+for $i=1,\dots,d$. By applying~\eqref{eq:pf1} repeatedly from $p_m^{(0)}=e$, and by using $L\ge1$ and $\|e\|,\|q^{(l)}\|\le\|\zeta\|$, we can write that
+\begin{equation}\label{eq:pf2}
+\|p_m^{(i)}\|\le L^i\|e\|+\sum_{l=1}^{i}L^{i-l+1}\|q^{(l)}\|\le(i+1)L^i\|\zeta\|.
+\end{equation}
+For $i=d$, \eqref{eq:pf2} gives the bound on $L_\Pi$ in~\eqref{eq:Lambdabound}.
+
+Next, let $\eta_i:=\|p_j^{(i)}-p_m^{(i)}\|$, so that $\eta_0=0$. By adding and subtracting $F_j(p_m^{(i-1)},q^{(i)})$, and by using~\eqref{eq:lipF} and~\eqref{eq:varpi}, we obtain
+\[
+\begin{aligned}
+\eta_i&\le\bigl\|F_j(p_j^{(i-1)},q^{(i)})-F_j(p_m^{(i-1)},q^{(i)})\bigr\|\\
+&\quad+\bigl\|F_j(p_m^{(i-1)},q^{(i)})-F_m(p_m^{(i-1)},q^{(i)})\bigr\|\\
+&\le L\eta_{i-1}+\nu\bigl\|(p_m^{(i-1)},q^{(i)})\bigr\|.
+\end{aligned}
+\]
+From~\eqref{eq:pf2}, $\|(p_m^{(i-1)},q^{(i)})\|\le iL^{i-1}\|\zeta\|+\|\zeta\|\le(i+1)L^{i-1}\|\zeta\|$, and hence
+\begin{equation}\label{eq:pf3}
+\eta_i\le L\eta_{i-1}+(i+1)L^{i-1}\nu\|\zeta\|,\qquad i=1,\dots,d.
+\end{equation}
+Now, by solving~\eqref{eq:pf3} from $\eta_0=0$, we get
+\[
+\eta_d\le\nu\|\zeta\|\sum_{i=1}^{d}L^{d-i}(i+1)L^{i-1}=\frac{d(d+3)}{2}L^{d-1}\nu\|\zeta\|,
+\]
+which is the bound on $\Lambda_d$ in~\eqref{eq:Lambdabound}. The same
+estimate compares a fixed-mode prediction with a prediction along any
+mode sequence $(j_1,\ldots,j_d)$ whose intermediate pairs lie in
+$\mathcal N$. Indeed, at step $i$ replace $F_j$ in the difference inequality
+by $F_{j_i}$. The two terms still have bounds $L\eta_{i-1}$ and
+$\nu\|(p_m^{(i-1)},q^{(i)})\|$, respectively.
+
+Finally, let $y_m(t)$ and $y_j(t)$, $t\in[0,\Delta]$, solve $\dot y=f_m(x^\star+y,u^\star+v)$ and $\dot y=f_j(x^\star+y,u^\star+v)$, respectively, with $y(0)=y$ and the same constant $v$. Since $f_m(x^\star,u^\star)=0$, we have $\tfrac{d}{dt}\|(y_m,v)\|\le L_f\|(y_m,v)\|$, and hence $\|(y_m(t),v)\|\le e^{L_ft}\|(y,v)\|$. Further, the difference $\varrho(t):=\|y_j(t)-y_m(t)\|$ satisfies $\varrho(0)=0$ and
+\[
+\dot\varrho\le L_f\varrho+L_{\Delta f}\|(y_m(t),v)\|\le L_f\varrho+L_{\Delta f}e^{L_ft}\|(y,v)\|.
+\]
+By the Gronwall inequality, we obtain
+\[
+\begin{aligned}
+\varrho(\Delta)&\le\int_0^\Delta e^{L_f(\Delta-s)}L_{\Delta f}e^{L_fs}\|(y,v)\|\,ds\\
+&=L_{\Delta f}\Delta e^{L_f\Delta}\|(y,v)\|,
+\end{aligned}
+\]
+which gives $\nu\le L_{\Delta f}\Delta e^{L_f\Delta}$. This completes the proof.
+\end{proof}
+
+\subsection{Stability of the Trained RL Actor}\label{sec:stab}
+Consider the following Lyapunov--Krasovskii functional in predictor coordinates:
+\begin{equation}\label{eq:LK}
+\begin{aligned}
+V_m(z)&:=W_m\bigl(\Pi_m(e,q)\bigr)+H(q),\\
+H(q)&:=\alpha\sum_{i=1}^{d}\omega^{d-i}\|q^{(i)}\|^2,
+\end{aligned}
+\end{equation}
+where $\alpha>0$, $\omega\in(0,1)$, $c_1:=\min_m\lambda_{\min}(P_m)$ and $c_2:=\max_m\lambda_{\max}(P_m)$. Define
+\begin{equation}\label{eq:constants}
+\begin{aligned}
+\beta_d&:=\max\Bigl\{\beta_0+\frac{2\alpha L_\kappa^2}{c_1},\ \omega\Bigr\},\quad \delta:=(g+2\alpha)\varepsilon_\pi^2,\\
+a_1&:=\frac{\min\{c_1,\alpha\omega^{d-1}\}}{c_\Pi},\qquad a_2:=c_2L_\Pi^2+\alpha,\\
+\mu_d&:=\Bigl(\sqrt{\mu_0}+\Lambda_d\sqrt{c_2/a_1}\Bigr)^2.
+\end{aligned}
+\end{equation}
+Here, $\beta_d$ and $\mu_d$ are the within-mode contraction and switching factor, respectively.
+
+\begin{theorem}\label{thm:stab}
+Let $d\ge1$ and let Assumptions~\ref{ass:regular} and~\ref{ass:ref} hold.
+Choose $\alpha>0$ with $2\alpha L_\kappa^2<c_1(1-\beta_0)$, and $\omega\in(0,1)$.
+Suppose the following bound holds for every $\zeta\in\mathcal D$, every
+admissible memory $\xi$ and every mode $m$:
+\begin{equation}\label{eq:eps}
+\bigl\|\pi_m(z)-\kappa_m\bigl(\Pi_m(e,q)\bigr)\bigr\|\le\varepsilon_\pi\le\bar\varepsilon.
+\end{equation}
+Then the following statements hold.
+\begin{enumerate}
+\item[(i)] For all $\zeta\in\mathcal D^+$, $a_1\|\zeta\|^2\le V_m(z)\le a_2\|\zeta\|^2$, and, if $\zeta_k\in\mathcal D$,
+\begin{equation}\label{eq:onestep}
+V_{\sigma_{k+1}}(z_{k+1})
+\le\beta_d\mu_d^{s_k}V_{\sigma_k}(z_k)+\mu_d^{s_k}\delta.
+\end{equation}
+\item[(ii)] Let~\eqref{eq:adt} hold with
+\begin{equation}\label{eq:threshold}
+h_a>h_a^*(d):=\frac{\ln\mu_d}{-\ln\beta_d},
+\end{equation}
+so that $\lambda_d:=-\ln\beta_d-(\ln\mu_d)/h_a>0$, and let $c_{\max}>0$ be such that every $\zeta\in\mathcal D^+$ with $a_1\|\zeta\|^2\le c_{\max}$ lies in $\mathcal D$. Then every $\zeta_0\in\mathcal D$ with $a_2\mu_d^{N_0}\|\zeta_0\|^2+\mu_d^{N_0+1}\delta/(1-e^{-\lambda_d})\le c_{\max}$ generates a solution which stays in $\mathcal D$, and
+\begin{equation}\label{eq:bound}
+\|\zeta_k\|^2\le C e^{-\lambda_dk}\|\zeta_0\|^2+\bar b^2,\qquad k\ge0,
+\end{equation}
+where $C:=a_2\mu_d^{N_0}/a_1$ and $\bar b^2:=\mu_d^{N_0+1}(g+2\alpha)\varepsilon_\pi^2/\bigl(a_1(1-e^{-\lambda_d})\bigr)$.
+If $x^\star+e\in\mathcal X$ for every $(e,q)\in\mathcal D$, this invariance
+also ensures $x_k\in\mathcal X$ at each sampling instant.
+\end{enumerate}
+Hence, $\mathcal A$ is practically exponentially stable with a final error bound $\bar b$ proportional to $\varepsilon_\pi$, and it is exponentially stable if $\varepsilon_\pi=0$.
+\end{theorem}
+\begin{proof}
+Let us fix a mode $m$ and take $\zeta\in\mathcal D^+$, and put $p=\Pi_m(e,q)$.
+Since $W_m(p)\ge c_1\|p\|^2$ and $\omega^{d-i}\ge\omega^{d-1}$ for $i=1,\dots,d$, we obtain
+\begin{equation}\label{eq:pt1}
+V_m(z)\ge\min\{c_1,\alpha\omega^{d-1}\}\bigl(\|p\|^2+\|q\|^2\bigr)\ge a_1\|\zeta\|^2,
+\end{equation}
+where the last inequality follows from the second bound in~\eqref{eq:predbounds}. Similarly, $W_m(p)\le c_2L_\Pi^2\|\zeta\|^2$ and $H(q)\le\alpha\|q\|^2\le\alpha\|\zeta\|^2$, which give $V_m(z)\le a_2\|\zeta\|^2$. Now, take $\zeta_k\in\mathcal D$ and put $m=\sigma_k$,
+$p_k=\Pi_m(e_k,q_k)$ and $\epsilon_k=v_k-\kappa_m(p_k)$.
+By~\eqref{eq:eps}, $\|\epsilon_k\|\le\varepsilon_\pi$.
+The plant first applies $q_k^{(1)}$ in mode $m$. In the prediction from
+the successor, the remaining old commands complete the calculation of
+$p_k$, after which the new command $v_k$ acts. Thus
+\begin{equation}\label{eq:shift2}
+\Pi_m(e_{k+1},q_{k+1})=F_m\bigl(p_k,\kappa_m(p_k)+\epsilon_k\bigr).
+\end{equation}
+Now, by using~\eqref{eq:shift2} and the first inequality in~\eqref{eq:refdecrease}, we can write that
+\begin{equation}\label{eq:pt2}
+W_m\bigl(\Pi_m(e_{k+1},q_{k+1})\bigr)\le\beta_0W_m(p_k)+g\varepsilon_\pi^2.
+\end{equation}
+Further, since $q_{k+1}^{(i)}=q_k^{(i+1)}$ for $i<d$ and $q_{k+1}^{(d)}=v_k$,
+\begin{equation}\label{eq:pt3}
+\begin{aligned}
+H(q_{k+1})&=\alpha\sum_{i=2}^{d}\omega^{d-i+1}\|q_k^{(i)}\|^2+\alpha\|v_k\|^2\\
+&\le\omega H(q_k)+\alpha\|v_k\|^2,
+\end{aligned}
+\end{equation}
+and, by the second inequality in~\eqref{eq:refdecrease},
+\begin{equation}\label{eq:pt4}
+\|v_k\|^2\le2\|\kappa_m(p_k)\|^2+2\|\epsilon_k\|^2\le\frac{2L_\kappa^2}{c_1}W_m(p_k)+2\varepsilon_\pi^2.
+\end{equation}
+By adding~\eqref{eq:pt2}--\eqref{eq:pt4}, we obtain
+\begin{equation}\label{eq:within}
+\begin{aligned}
+V_m(z_{k+1})&\le\Bigl(\beta_0+\frac{2\alpha L_\kappa^2}{c_1}\Bigr)W_m(p_k)+\omega H(q_k)\\
+&\quad+(g+2\alpha)\varepsilon_\pi^2\\
+&\le\beta_dV_m(z_k)+\delta,
+\end{aligned}
+\end{equation}
+where $\beta_d<1$ because of the choice of $\alpha$ and $\omega$. Now, suppose that $j=\sigma_{k+1}\ne m$. Write $y=\Pi_j(\zeta_{k+1})$,
+$w=\Pi_m(\zeta_{k+1})$ and $H_+=H(q_{k+1})$.
+By the triangle inequality in the norm
+$\|(p,a)\|_j=(W_j(p)+a^2)^{1/2}$, we have
+\begin{equation}\label{eq:pt5}
+\begin{aligned}
+\sqrt{V_j(z_{k+1})}
+&\le \sqrt{W_j(w)+H_+}+\sqrt{W_j(y-w)}\\
+&\le \sqrt{\mu_0 V_m(z_{k+1})}+\sqrt{c_2}\|y-w\|.
+\end{aligned}
+\end{equation}
+The second line uses the quadratic comparison in Assumption~\ref{ass:ref}
+and $\mu_0\ge1$. By~\eqref{eq:predbounds} and~\eqref{eq:pt1},
+\begin{equation}\label{eq:pt6}
+\|y-w\|\le\Lambda_d\|\zeta_{k+1}\|
+\le \frac{\Lambda_d}{\sqrt{a_1}}\sqrt{V_m(z_{k+1})}.
+\end{equation}
+Substitution in~\eqref{eq:pt5} and squaring give
+$V_j(z_{k+1})\le\mu_d V_m(z_{k+1})$. Thus, at a switch, $\mu_d$ multiplies
+both terms on the right of~\eqref{eq:within}. When the mode is unchanged,
+\eqref{eq:within} applies directly. Hence, we can write the equation \eqref{eq:onestep} by using these two cases. Now, we define $W_k:=V_{\sigma_k}(z_k)$. Whenever
+$\zeta_0,\ldots,\zeta_k\in\mathcal D$, inequality~\eqref{eq:onestep}
+implies
+\begin{equation}\label{eq:proofrecursion}
+\begin{aligned}
+W_{i+1}
+&\le\beta_d\mu_d^{s_i}W_i+\mu_d^{s_i}\delta\\
+&\le\beta_d\mu_d^{s_i}W_i+\mu_d\delta,
+\qquad i=0,\ldots,k,
+\end{aligned}
+\end{equation}
+where the second inequality uses $\mu_d^{s_i}\le\mu_d$. We first verify that this recursion remains
+valid for all time. Suppose that $\zeta_0,\ldots,\zeta_k\in\mathcal D$.
+Applying Lemma~\ref{lem:adt} to~\eqref{eq:proofrecursion}, using
+$W_0\le a_2\|\zeta_0\|^2$ and $e^{-\lambda_d(k+1)}\le1$, gives
+\begin{equation}\label{eq:proofdomain}
+\begin{aligned}
+W_{k+1}
+&\le \mu_d^{N_0}e^{-\lambda_d(k+1)}W_0
+ +\frac{\mu_d^{N_0+1}\delta}{1-e^{-\lambda_d}}\\
+&\le a_2\mu_d^{N_0}\|\zeta_0\|^2
+ +\frac{\mu_d^{N_0+1}\delta}{1-e^{-\lambda_d}}
+\le c_{\max}.
+\end{aligned}
+\end{equation}
+The next state is an admissible successor, so
+$\zeta_{k+1}\in\mathcal D^+$. By the lower bound in~\eqref{eq:pt1},
+$a_1\|\zeta_{k+1}\|^2\le W_{k+1}\le c_{\max}$; the definition of
+$c_{\max}$ therefore gives $\zeta_{k+1}\in\mathcal D$. Starting from
+$\zeta_0\in\mathcal D$, induction proves that $\zeta_k\in\mathcal D$ for
+every $k\ge0$.
+
+We can now apply Lemma~\ref{lem:adt} for every $k$. Together with the upper
+and lower Lyapunov bounds, it yields
+\begin{align*}
+a_1\|\zeta_k\|^2
+&\le W_k\\
+&\le \mu_d^{N_0}e^{-\lambda_d k}W_0
+ +\frac{\mu_d^{N_0+1}\delta}{1-e^{-\lambda_d}}\\
+&\le a_2\mu_d^{N_0}e^{-\lambda_d k}\|\zeta_0\|^2
+ +\frac{\mu_d^{N_0+1}\delta}{1-e^{-\lambda_d}}.
+\end{align*}
+Dividing by $a_1$ and substituting
+$\delta=(g+2\alpha)\varepsilon_\pi^2$ gives
+\[
+\|\zeta_k\|^2\le
+Ce^{-\lambda_d k}\|\zeta_0\|^2+\bar b^2,
+\]
+which is~\eqref{eq:bound}. Finally, by~\eqref{eq:distanceA},
+$\|\zeta_k\|=\dist(z_k,\mathcal A)$. Hence, the last inequality is exactly
+the practical exponential-stability estimate in Definition~\ref{def:pes}.
+If $\varepsilon_\pi=0$, then $\delta=\bar b=0$, and the distance to
+$\mathcal A$ converges exponentially to zero. This completes the proof.
+\end{proof}
+
+Periodic and arbitrary switching give the following cases.
+
+\begin{corollary}\label{cor:families}
+Under the hypotheses and initial-state condition of Theorem~\ref{thm:stab},
+using the switch-count parameters given in the proof below,
+\eqref{eq:bound} also holds
+\begin{enumerate}
+\item[(i)] for periodic switching with $n_P>0$ switches per period of $N_P$ samples, if $\beta_d^{N_P}\mu_d^{n_P}<1$;
+\item[(ii)] for arbitrary switching, if $\beta_d\mu_d<1$.
+\end{enumerate}
+\end{corollary}
+
+\begin{proof}
+\textit{Periodic switching.}
+Write $b-a=\ell N_P+r$, where $0\le r<N_P$. Every complete block
+of $N_P$ samples contains $n_P$ switches, independently of its starting
+phase. The remaining $r$ samples contain at most $n_P$ switches.
+Consequently,
+\[
+N_\sigma(a,b)\le (\ell+1)n_P
+\le n_P+\frac{b-a}{N_P/n_P}.
+\]
+Thus \eqref{eq:adt} holds with $N_0=n_P$ and $h_a=N_P/n_P$.
+By substituting this $h_a$ in the rate from Theorem~\ref{thm:stab}, we obtain
+\[
+\lambda_d=-\frac{1}{N_P}\ln\!\bigl(\beta_d^{N_P}\mu_d^{n_P}\bigr).
+\]
+The assumed product bound gives $\lambda_d>0$, and the theorem yields
+\eqref{eq:bound} uniformly over starting phases.
+
+\textit{Arbitrary switching.}
+There is at most one mode change per sample, so $N_\sigma(a,b)\le b-a$.
+Taking $N_0=0$ and $h_a=1$ gives
+$\lambda_d=-\ln(\beta_d\mu_d)>0$. Applying Theorem~\ref{thm:stab}
+with these values proves~\eqref{eq:bound}.
+\end{proof}
+
+\begin{remark}\label{rem:special}
+For $d=0$, use $V_m=W_m(e)$, $a_1=c_1$, $a_2=c_2$, $\beta_d=\beta_0$,
+$\mu_d=\mu_0$ and $\delta=g\varepsilon_\pi^2$. The plant directly receives
+$v_k$, so~\eqref{eq:refdecrease} gives the within-mode inequality and the
+quadratic comparison gives~\eqref{eq:onestep}. The same induction applies,
+and~\eqref{eq:threshold} reduces to the classical ADT condition~\cite{hespanha1999}.
+With one mode, the construction uses robust predictor feedback~\cite{krstic2009}.
+A queue-aware network can approximate the continuous predictor reference on
+a compact set~\cite{hornik1991}.
+\end{remark}
+
+\begin{remark}\label{rem:novelty}
+The contribution can be seen from the chain of quantities entering
+Theorem~\ref{thm:stab}. Existing switched-RL methods study learning and
+stability under mode changes~\cite{zhang2021adt,li2023,greene2020,yan2024,fan2024},
+while switched systems with input delay are treated through structured
+adaptive or predictor-based controllers~\cite{niu2018,katsanikakis2025a,
+katsanikakis2025b,shu2026}. The present approach connects these two directions
+for a frozen, directly implemented RL actor. The command queue is included in
+the actor state, Lemma~\ref{lem:mismatch} converts the delay $d$ and modal
+separation $\nu$ into the mismatch gain $\Lambda_d$, and $\Lambda_d$ enters
+the switching multiplier $\mu_d$. Theorem~\ref{thm:stab} then gives the
+delay-dependent dwell-time threshold
+$h_a^*(d)=\ln(\mu_d)/(-\ln\beta_d)$ and the final bound
+$\bar b\propto\varepsilon_\pi$. Hence, the new result is the explicit
+mathematical link
+\[
+(d,\nu,\varepsilon_\pi)
+\ \longmapsto\ (\Lambda_d,\mu_d,h_a^*(d),\bar b)
+\]
+for a model-free policy under externally imposed switching.
+\end{remark}
+
+For offline verification, let $\mathcal H_{mj}(z)$ denote the closed-loop update over a sample in mode $m$, with memory updated for the next mode $j$. Define
+\begin{equation}\label{eq:residuals}
+\begin{aligned}
+E_m(z)&:=\|\pi_m(z)-\kappa_m(\Pi_m(e,q))\|,\\
+R_{mj}(z)&:=V_j(\mathcal H_{mj}(z))
+-\beta_d\mu_d^{\mathbf 1_{\{j\ne m\}}}V_m(z)
+-\mu_d^{\mathbf 1_{\{j\ne m\}}}\delta.
+\end{aligned}
+\end{equation}
+
+\begin{proposition}\label{prop:cover}
+Let $\mathcal Z=\mathcal D\times\Xi$ be compact and cover all admissible
+actor histories and contexts for initial and subsequent samples in $\mathcal D$.
+Let $\mathcal G\subseteq\mathcal Z$ be an $\epsilon_c$-net of $\mathcal Z$.
+Suppose $E_m$ and $R_{mj}$ are defined and Lipschitz on $\mathcal Z$ with
+constants $L_E$ and $L_R$, uniformly over the modes. For
+$0\le\varepsilon_\pi\le\bar\varepsilon$, if
+\begin{equation}\label{eq:gridtest}
+\max_{\hat z\in\mathcal G,m}E_m(\hat z)\le\varepsilon_\pi-L_E\epsilon_c,qquad
+\max_{\hat z\in\mathcal G,m,j}R_{mj}(\hat z)\le-L_R\epsilon_c,
+\end{equation}
+then~\eqref{eq:eps} and~\eqref{eq:onestep} hold for every $z\in\mathcal Z$.
+The corresponding stability estimate follows under the remaining hypotheses
+of Theorem~\ref{thm:stab}, with the switching parameters specified in
+Corollary~\ref{cor:families} for the periodic and arbitrary cases.
+\end{proposition}
+
+\begin{proof}
+Let us fix $z\in\mathcal Z$ and choose $\hat z\in\mathcal G$ with $\|z-\hat z\|\le\epsilon_c$. By the Lipschitz property and the first inequality in~\eqref{eq:gridtest},
+\[
+E_m(z)\le E_m(\hat z)+L_E\|z-\hat z\|
+          \le\varepsilon_\pi-L_E\epsilon_c+L_E\epsilon_c
+          =\varepsilon_\pi.
+\]
+Thus~\eqref{eq:eps} holds throughout $\mathcal Z$. In the same manner, for every admissible pair $(m,j)$,
+\[
+R_{mj}(z)\le R_{mj}(\hat z)+L_R\|z-\hat z\|
+            \le-L_R\epsilon_c+L_R\epsilon_c=0.
+\]
+Substitution of the definition of $R_{mj}$ from~\eqref{eq:residuals} gives~\eqref{eq:onestep}. Iterating this inequality under the applicable switch-count estimate is exactly the last part of the proof of Theorem~\ref{thm:stab}; hence its bound follows. This completes the proof.
+\end{proof}
+
+\begin{remark}\label{rem:verify}
+Proposition~\ref{prop:cover} gives a finite offline procedure for checking the
+conditions of Theorem~\ref{thm:stab}. It separates the computation into a
+sampled diagnostic stage and a uniform-extension stage. In the second stage,
+an $\epsilon_c$-net and the margins $L_E\epsilon_c$ and $L_R\epsilon_c$ in
+~\eqref{eq:gridtest} extend the grid inequalities throughout $\mathcal Z$
+~\cite{boffi2021}. The applications below report the sampled diagnostic stage.
+For $d\ge1$, assume that $L_f$ bounds the plant's Lipschitz constant along
+the intersample trajectories and relative to $(x^\star,u^\star)$. On
+$[t_k,t_{k+1})$ the applied input deviation is the constant $q_k^{(1)}$.
+Gronwall's inequality for the pair $(e(t),q_k^{(1)})$ then gives
+\[
+\|e(t)\|^2\le e^{2L_f\Delta}\|\zeta_k\|^2
+\le e^{2L_f\Delta}
+\left(Ce^{-\lambda_d k}\|\zeta_0\|^2+\bar b^2\right).
+\]
+Consequently, the same practical exponential conclusion holds between the
+sampling instants with the explicit factor $e^{L_f\Delta}$.
+\end{remark}
+\section{Applications to Process Control}\label{sec:app}
+The simulation code, trained controllers, numerical results and figures are
+available in the accompanying repository~\cite{delayawarerl}.
+We apply the controller to two nonlinear plants with open-loop unstable
+operating points. Each plant has two externally selected modes.
+\subsection{Training and Evaluation}\label{sec:setting}
+Each training episode draws an initial state, an input queue and one of
+three switching families with equal probability. Periodic signals alternate
+modes every $10$ samples. ADT signals use random dwells of $6$--$21$ samples
+and satisfy $N_\sigma(a,b)\le2+(b-a)/12$ on each sample interval $[a,b)$
+of the episode. Arbitrary signals use independent switch decisions with
+probability $0.12$ per sample. The initial mode is sampled in each family.
+The actor uses $h=5$ error samples and the training values in
+Table~\ref{tab:train}. With $\phi(s)=\sqrt{1+s^2}-1$, the costs are
+\begin{align*}
+\ell_x(e)&=\min\!\left\{8,\sum_i
+  \bigl[\phi(e_i/s_i^c)+0.1\phi(e_i/s_i^f)\bigr]\right\},\\
+\ell_u(v)&=0.15\|\Sigma^{-1}v\|^2.
+\end{align*}
+Here $s_i^c$ and $s_i^f$ are the coarse and fine error scales. We use
+$r_{\max}=5$ and $\bar\ell=8$. The DDPG training reward has an additional
+scale factor of $0.2$.
+\begin{table}[t]
+\centering
+\caption{RL training parameters.}\label{tab:train}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & SAC & PPO & DDPG\\
+\midrule
+Steps & \shortstack{$6\times10^4$\\CSTR: $3\times10^5$} & $5\times10^5$ & \shortstack{$6\times10^4$\\CSTR: $3\times10^5$}\\
+Hidden layers & $256$, $256$ & $128$, $128$ & $256$, $256$\\
+Learning rate & $3\times10^{-4}$ & $3\times10^{-4}$ & $10^{-4}$\\
+Batch / buffer & $256$ / $2\times10^5$ & $256$ / on-policy & $256$ / $2\times10^5$\\
+Exploration & entropy (auto) & log-std $-1\to-2.8$ & Gaussian, $0.05$\\
+\midrule
+\multicolumn{4}{@{}l@{}}{All: $\gamma=0.99$, seeds $\{1,2,3\}$. PPO: $8$ envs, clip $0.2$, GAE $0.95$.}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We evaluate the frozen checkpoints on matched initial states and switching
+signals, with $q_0=0$. The comparison across algorithms uses $50$ scenarios
+per plant and switching family, with three training seeds per RL algorithm.
+The reference is deterministic and evaluated once per scenario.
+The separate ablation uses $30$ scenarios per switching family and seed
+at the nominal delay. The ADT delay sweep uses $30$ scenarios per delay
+and seed and compares queue-aware and queue-unaware PPO at
+$d\in\{1,2,3,4,5\}$ for the CSTR and
+$d\in\{2,4,8,12,16\}$ for the bioreactor. Settling requires
+$|e_i|\le s_i^f$ for all subsequent samples through the evaluation horizon
+in a completed run. The simulator clips commands to $\mathbb U$ and
+terminates a run if the state at a sampling instant leaves $\mathcal X$.
+The reference evaluates the nonlinear predictor
+$p=\Pi_m(e,q)$ and applies a clipped modal LQR command $\kappa_m(p)$.
+For the LQR gains, each sampled mode is linearised at the common operating
+point. The discounted quadratic stage cost uses the current predicted state,
+with the state weights from the quadratic expansion of the tracking cost
+and the input weight scaled by $\gamma^{-d}$.
+For each plant and delay, $3000$ sampled local plant--queue states are used
+to estimate the mismatch and the predictor reference's within-mode and
+mode-change Lyapunov ratios. We denote these ratios by $\widehat\beta_d$
+and $\widehat\mu_d$. The state scales for this calculation are $(0.5,20)$
+for the CSTR and $(0.5,1)$ for the bioreactor, in the respective plant units.
+The commands are divided by the actuator half-range. For the CSTR at
+$d=4,5$, the local box has half the widths of the nominal box stated below.
+Table~\ref{tab:cert} reports these reference diagnostics. Separate
+ADT rollouts provide the actor approximation errors and the sampled
+one-step diagnostic
+\[
+\widehat\delta=\max_k\left[
+\frac{V_{\sigma_{k+1}}(z_{k+1})}{\widehat\mu_d^{s_k}}
+-\widehat\beta_d V_{\sigma_k}(z_k)\right]_+,
+\]
+where $[a]_+=\max\{a,0\}$ and the maximum uses transitions starting in
+the local box. This calculation uses the ratios of the predictor reference
+and the actual commands issued by each actor. The CSTR figures use the $3\times10^5$-step SAC/DDPG seed-$2$ actors; the bioreactor
+figures use SAC seed~2 and DDPG seed~1. PPO uses seed~1 in the plots.
+Table~\ref{tab:mc} reports mean and standard deviation across training seeds
+where shown.
+
+\subsection{Application I: Delayed Switched CSTR}\label{sec:cstr}
+\textit{Model:} Consider the switched CSTR~\cite{yazdi2009} with states $(C_A,T)$ and input $T_c$:
+\begin{equation}\label{eq:cstr}
+\begin{aligned}
+\dot C_A&=\tfrac{Q_\sigma}{V_r}(C_{Af,\sigma}-C_A)-k_re^{-E/(RT)}C_A,\\
+\dot T&=\tfrac{Q_\sigma}{V_r}(T_f-T)+\tfrac{-\Delta H}{\rho_fc_p}k_re^{-E/(RT)}C_A\\
+&\quad+\tfrac{UA}{\rho_fc_pV_r}\bigl(T_c(t-\tau)-T\bigr),
+\end{aligned}
+\end{equation}
+where $\tau$ is the lag between the coolant set point and the jacket. The parameters are $V_r=100$~L, $\rho_f=1000$~g/L, $c_p=0.239$~J/(g\,K), $\Delta H=-5\times10^4$~J/mol, $E/R=8750$~K, $UA=5\times10^4$~J/(min\,K), $T_f=350$~K and $k_r=e^{25}\approx7.20\times10^{10}$~min$^{-1}$. Mode~1 has $(Q_1,C_{Af,1})=(50~\mathrm{L/min},1.5~\mathrm{mol/L})$ and mode~2 has $(200~\mathrm{L/min},0.75~\mathrm{mol/L})$. In both modes, $Q_m(C_{Af,m}-0.5)/V_r=0.5$~mol/(L\,min) equals the reaction rate at $350$~K; hence, $(C_A^\star,T^\star,T_c^\star)=(0.5~\mathrm{mol/L},350~\mathrm K,300~\mathrm K)$ is an equilibrium of both modes. The linearisation has the eigenvalues $\{0.046,3.334\}$~min$^{-1}$ (mode~1) and $\{-1.454,1.834\}$~min$^{-1}$ (mode~2). We use $T_c\in[270,330]$~K, $\mathcal X=[0,1]~\mathrm{mol/L}\times[300,400]~\mathrm K$, $\Delta=0.1$~min, a $20$-min horizon, initial states $C_A\in[0.30,0.90]$~mol/L and $T\in[325,342]$~K, $s^c=(0.1,10)$ and $s^f=(0.02,2)$ in (mol/L, K), and the nominal delay $\tau=0.3$~min ($d=3$).
+
+\textit{Sampled reference diagnostics:} Consider $|C_A-C_A^\star|\le0.01$~mol/L,
+$|T-T^\star|\le1$~K and queued deviations within $\pm1.5$~K. At $d=3$, the
+sampled mismatch ratio is $1.937$. The formula in Lemma~\ref{lem:mismatch}
+evaluated with sampled constants gives $13.72$. Substituting the saved
+reference ratios $\widehat\beta_3\approx0.656$ and $\widehat\mu_3\approx7.28$
+into the ADT expressions gives
+\[
+\begin{aligned}
+\widehat h_a^*(3)&=\frac{\ln\widehat\mu_3}{-\ln\widehat\beta_3}\approx4.70,\\
+\widehat\lambda_3&=-\ln\widehat\beta_3-\frac{\ln\widehat\mu_3}{12}\approx0.257.
+\end{aligned}
+\]
+The sampled ADT margin relative to $h_a=12$ is $7.30$ samples. The
+sampled periodic and arbitrary products are
+$\widehat\beta_3^{20}\widehat\mu_3^2\approx0.0114$ and
+$\widehat\beta_3\widehat\mu_3\approx4.77$, respectively, against the
+threshold of one in Corollary~\ref{cor:families}. Figure~\ref{fig:cstr_all}
+shows the simulated responses. The sampled threshold in
+Table~\ref{tab:cert} crosses $12$ between $d=4$ and $d=5$.
+
+\begin{table}[t]
+\centering
+\caption{Sampled predictor-reference diagnostics. The mismatch formula uses sampled constants.}\label{tab:cert}
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}cc|cc|ccc|c@{}}
+\toprule
+$d$ & $\tau$ & $\widehat\Lambda_d$ & \eqref{eq:Lambdabound} & $\widehat\beta_d$ & $\widehat\mu_d$ & $\widehat h_a^*$ & $\widehat h_a^*<12$\\
+\midrule
+\multicolumn{8}{@{}l}{CSTR ($\tau$ in min)}\\
+0 & 0 & 0 & 0 & 0.636 & 1.37 & 0.69 & yes\\
+1 & 0.1 & 0.253 & 0.519 & 0.644 & 1.89 & 1.44 & yes\\
+2 & 0.2 & 0.821 & 2.752 & 0.662 & 3.03 & 2.69 & yes\\
+3 & 0.3 & 1.937 & 13.72 & 0.656 & 7.28 & 4.70 & yes\\
+4 & 0.4 & 3.414 & 30.26 & 0.669 & 15.50 & 6.83 & yes\\
+5 & 0.5 & 5.334 & 106.0 & 0.780 & 65.70 & 16.88 & no\\
+\midrule
+\multicolumn{8}{@{}l}{Bioreactor ($\tau$ in h)}\\
+0 & 0 & 0 & 0 & 0.751 & 1.17 & 0.55 & yes\\
+2 & 1 & 0.151 & 0.508 & 0.756 & 1.66 & 1.82 & yes\\
+4 & 2 & 0.272 & 1.808 & 0.751 & 1.75 & 1.95 & yes\\
+8 & 4 & 0.576 & 9.947 & 0.735 & 1.92 & 2.12 & yes\\
+12 & 6 & 1.149 & 45.28 & 0.732 & 2.77 & 3.27 & yes\\
+16 & 8 & 1.876 & 168.2 & 0.695 & 5.74 & 4.80 & yes\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth,keepaspectratio]{cstr_all_switching}
+\caption{CSTR responses at the nominal initial state and a delay of $0.3$ min.}
+\label{fig:cstr_all}
+\end{figure*}
+
+\textit{Response at the nominal initial state.}
+Let $(C_A(0),T(0))=(0.80~\mathrm{mol/L},340~\mathrm K)$.
+The controllers receive the same prescribed signal within each column of
+Fig.~\ref{fig:cstr_all}(a)--(c). The concentration and temperature responses
+are given in Fig.~\ref{fig:cstr_all}(d)--(i). Under periodic switching,
+SAC and PPO settle in $1.8$ and $2.8$~min, respectively. Under ADT,
+the corresponding times are $19.6$ and $2.5$~min. On the displayed
+arbitrary signal, both settle at $10.9$~min. The predictor reference
+settles at $0.7$~min in each of these runs. The comparison across
+initial states and training seeds is given in Table~\ref{tab:mc}.
+
+The last row of Fig.~\ref{fig:cstr_all} shows the issued coolant commands.
+They stay within $[270,330]$~K. Under ADT, the total variation is
+$459$~K for PPO and $3180$~K for DDPG over $20$~min.
+The larger variation in Fig.~\ref{fig:cstr_all}(k) accompanies the
+repeated temperature excursions in Fig.~\ref{fig:cstr_all}(h).
+
+\begin{figure*}
+\centering
+\includegraphics[width=0.95\textwidth,keepaspectratio]{cstr_five_ic}
+\caption{CSTR trajectories from five initial states.}
+\label{fig:cstr_five}
+\end{figure*}
+\begin{figure*}
+\centering
+\subfloat[$T$]{\includegraphics[width=0.30\textwidth]{cstr_C_x2}}\hfill
+\subfloat[Input $T_c$]{\includegraphics[width=0.30\textwidth]{cstr_C_u}}\hfill
+\subfloat[Mean cost versus delay]{\includegraphics[width=0.30\textwidth]{cstr_C_cost}}
+\caption{CSTR queue comparison under ADT.}\label{fig:cstr_C}
+\end{figure*}
+\textit{Response from different initial states.}
+Figure~\ref{fig:cstr_five}(d)--(i) shows the concentration and temperature
+trajectories for all five prescribed starts. For PPO, the settling-time
+ranges are $0.8$--$1.3$~min under periodic switching, $2.3$--$3.0$~min
+under ADT and $4.4$--$5.2$~min under the arbitrary signal used in this
+figure. In comparison, the SAC trajectories under ADT enter and remain
+in both bands from $18.0$~min. With DDPG, several trajectories are still
+outside at least one band at the end of the run. The input panels
+Fig.~\ref{fig:cstr_five}(j)--(l) show the corresponding commands and their
+limits. All $60$ runs complete within the sampled state bounds.
+
+\begin{table*}
+\centering
+\caption{Monte Carlo results for 50 scenarios and three RL seeds. Settling times are medians among settled runs.}\label{tab:mc}
+\scriptsize
+\setlength{\tabcolsep}{1.7pt}
+\begin{tabular}{@{}ll|ccccc|ccccc@{}}
+\toprule
+ & & \multicolumn{5}{c|}{CSTR, $\tau=0.3$~min} & \multicolumn{5}{c}{Bioreactor, $\tau=4$~h}\\
+Switching & Controller & Failed (\%) & Settled (\%) & $t_s$ (min) & TV (K) & Cost & Failed (\%) & Settled (\%) & $t_s$ (h) & TV (h$^{-1}$) & Cost\\
+\midrule
+\multirow{4}{*}{Periodic} & SAC & 0.0$\pm$0.0 & 86.7$\pm$18.9 & 3.1 & 726 & 42.0$\pm$3.0 & 0.0$\pm$0.0 & 100.0$\pm$0.0 & 10.5 & 1.6 & 31.5$\pm$0.9\\
+ & PPO & 0.0$\pm$0.0 & 86.7$\pm$18.9 & 3.0 & 619 & 53.7$\pm$10.8 & 0.0$\pm$0.0 & 100.0$\pm$0.0 & 9.0 & 1.0 & 30.3$\pm$1.1\\
+ & DDPG & 0.0$\pm$0.0 & 27.3$\pm$24.7 & 19.9 & 5395 & 89.5$\pm$16.0 & 0.0$\pm$0.0 & 13.3$\pm$18.9 & 79.5 & 10.2 & 89.5$\pm$8.9\\
+ & Reference & 48.0 & 52.0 & 0.9 & 119 & 30.4 & 0.0 & 100.0 & 5.5 & 0.5 & 27.1\\
+\midrule
+\multirow{4}{*}{ADT} & SAC & 0.0$\pm$0.0 & 68.7$\pm$17.6 & 18.6 & 717 & 50.0$\pm$2.7 & 0.0$\pm$0.0 & 100.0$\pm$0.0 & 10.5 & 1.5 & 28.8$\pm$0.5\\
+ & PPO & 0.7$\pm$0.9 & 79.3$\pm$26.4 & 3.8 & 516 & 57.3$\pm$9.6 & 0.0$\pm$0.0 & 100.0$\pm$0.0 & 9.0 & 0.9 & 26.7$\pm$0.9\\
+ & DDPG & 0.0$\pm$0.0 & 32.0$\pm$18.4 & 19.9 & 5547 & 88.8$\pm$16.8 & 0.0$\pm$0.0 & 22.0$\pm$4.9 & 79.5 & 11.4 & 98.0$\pm$3.0\\
+ & Reference & 44.0 & 56.0 & 0.9 & 112 & 30.1 & 0.0 & 100.0 & 5.5 & 0.5 & 23.9\\
+\midrule
+\multirow{4}{*}{Arbitrary} & SAC & 0.7$\pm$0.9 & 79.3$\pm$5.0 & 18.4 & 905 & 59.3$\pm$8.2 & 0.0$\pm$0.0 & 98.0$\pm$2.8 & 11.5 & 1.9 & 31.2$\pm$1.1\\
+ & PPO & 5.3$\pm$5.0 & 72.7$\pm$27.8 & 13.1 & 624 & 70.7$\pm$14.9 & 0.0$\pm$0.0 & 98.7$\pm$1.9 & 9.5 & 0.9 & 28.0$\pm$1.3\\
+ & DDPG & 0.0$\pm$0.0 & 22.7$\pm$12.0 & 20.0 & 5821 & 103.5$\pm$7.6 & 0.0$\pm$0.0 & 32.7$\pm$5.2 & 79.5 & 15.3 & 95.7$\pm$8.0\\
+ & Reference & 58.0 & 42.0 & 1.0 & 118 & 31.3 & 0.0 & 100.0 & 6.25 & 0.5 & 24.5\\
+\bottomrule
+\end{tabular}
+\end{table*}
+\textit{Monte Carlo results:} At the longer CSTR training budget, SAC
+settles in $69$--$87\%$ of runs and DDPG in $23$--$32\%$. PPO settles in
+$73$--$87\%$ of runs. SAC's failure rate is at most $0.7\%$ and all DDPG
+runs complete. The reference leaves the prescribed state region in
+$44$--$58\%$ of the wide-range tests in Table~\ref{tab:mc}.
+
+\textit{Actor diagnostics:} We evaluate the command offset and use the
+actor Jacobian to construct $M_m$ as in Lemma~\ref{lem:test}.
+Table~\ref{tab:diag} also reports tail offset, oscillation and input saturation.
+
+\begin{table}
+\centering
+\caption{Local actor test over three seeds.}\label{tab:diag}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+ & Actor & $\|u_{\rm off}\|/\Sigma$ (\%) & $\max_m\rho$ & Off.\,/\,Osc. & Sat.\ (\%)\\
+\midrule
+\multirow{7}{*}{\rotatebox{90}{CSTR}} & Reference & 0 & 0.675 & --\,/\,-- & --\\
+ & PPO & 9 [3, 19] & 0.921 [0.894, 0.945] & 0.34\,/\,0.26 & 0.5\\
+ & SAC & 66 [44, 77] & 1.278 [0.968, 1.763] & 1.15\,/\,1.12 & 0.8\\
+ & SAC, $5\times$ steps & 20 [16, 28] & 0.965 [0.891, 1.056] & 0.38\,/\,0.61 & 1.2\\
+ & DDPG & 100 [100, 100] & 1.518 [1.371, 1.789] & 3.78\,/\,1.78 & 27.4\\
+ & DDPG, $5\times$ steps & 56 [20, 81] & 1.942 [1.285, 3.166] & 0.47\,/\,1.41 & 16.3\\
+ & PPO, no queue & 22 [15, 34] & 1.368 [1.267, 1.516] & 2.23\,/\,1.39 & 0.0\\
+\midrule
+\multirow{5}{*}{\rotatebox{90}{Bioreactor}} & Reference & 0 & 0.861 & --\,/\,-- & --\\
+ & PPO & 0.9 [0.5, 1.4] & 0.867 [0.861, 0.879] & 0.06\,/\,0.13 & 0.0\\
+ & SAC & 2.4 [0.2, 4.0] & 0.900 [0.878, 0.928] & 0.15\,/\,0.18 & 0.0\\
+ & DDPG & 26 [18, 32] & 1.127 [1.033, 1.218] & 1.63\,/\,1.75 & 0.5\\
+ & PPO, no queue & 0.9 [0.4, 1.7] & 1.000 [0.995, 1.003] & 0.62\,/\,0.55 & 0.0\\
+\bottomrule
+\multicolumn{6}{@{}p{0.97\columnwidth}@{}}{\scriptsize Offset and spectral radius columns give means and ranges across seeds of the modewise maxima. Off./Osc.: mean absolute tail offset and mean tail standard deviation of $T$ or $S$ in completed ADT runs, divided by $s_2^f$. Sat.: proportion of commands above $98\%$ of the half-range in magnitude. $5\times$ steps: $3\times10^5$ instead of $6\times10^4$ steps.}
+\end{tabular}
+\end{table}
+For the CSTR, the queue-aware PPO Jacobians have $\rho<1$ across all three
+seeds, with offsets of $3$--$19\%$ of the actuator half-range. At the
+shorter training budget, SAC has offsets of $44$--$77\%$, and DDPG issues
+a saturated command at the operating point. At the longer budget, two
+SAC seeds have $\rho<1$, whereas the DDPG values exceed one. These are
+fixed-context Jacobian diagnostics. Lemma~\ref{lem:test}(ii) concerns
+linearisation about a fixed point and requires zero offset.
+
+\textit{Effect of the command queue.} Figure~\ref{fig:cstr_C}(a) shows
+the temperature, and Fig.~\ref{fig:cstr_C}(b) shows the coolant commands
+of the two PPO actors under the same ADT signal. Both sets of commands stay
+within the actuator bounds. The queue-aware temperature enters and remains
+in the fine band from $2.3$~min. The queue-free temperature continues to
+oscillate below the target, with sampled values from $338.4$ to $349.0$~K
+in the second half of the run.
+Figure~\ref{fig:cstr_C}(c) shows the mean run cost across delays, with
+one standard deviation across seeds. At $\tau=0.3$~min, the settled fractions are $80\%$
+with the queue and $4.4\%$ without it. At $0.1$ and $0.2$~min, the
+queue-free actor settles in $100\%$ and $95.6\%$ of the runs, compared
+with $90.0\%$ and $67.8\%$ with the queue. At $0.4$ and $0.5$~min, the
+corresponding queue-aware fractions are $63.3\%$ and $27.8\%$, and
+the queue-free fractions are zero. Across $1637$ local PPO samples
+at the nominal delay, the normalised policy error has mean $0.050$
+and maximum $0.313$, and $\widehat\delta=0.190$.
+
+\subsection{Application II: Delayed Haldane Bioreactor}\label{sec:bio}
+\textit{Model:} Consider the switched Haldane bioreactor~\cite{henson1997} with states $(X,S)$ and input $D$:
+\begin{equation}\label{eq:bio}
+\begin{aligned}
+\dot X&=\bigl(\phi(S)-D(t-\tau)\bigr)X,\\
+\dot S&=D(t-\tau)(S_{f,\sigma}-S)-\phi(S)X/Y_\sigma,\\
+\phi(S)&=\phi_{\max}S/(K_s+S+K_iS^2),
+\end{aligned}
+\end{equation}
+where $\phi_{\max}=0.53$~h$^{-1}$, $K_s=0.12$~g/L, $K_i=0.4545$~L/g, and $\tau$ is the transport lag of the feed line. Mode~1 has $(S_{f,1},Y_1)=(4.0~\mathrm{g/L},0.4)$ and mode~2 has $(3.5024~\mathrm{g/L},0.5)$. The operating point $S^\star=1.5122$~g/L lies beyond the maximum of $\phi$ at $\sqrt{K_s/K_i}=0.514$~g/L, with $D^\star=\phi(S^\star)=0.3$~h$^{-1}$ and $X^\star=Y_1(S_{f,1}-S^\star)=0.9951$~g/L; since $Y_2(S_{f,2}-S^\star)=X^\star$, it is an equilibrium of both modes. The eigenvalues are $\{0.170,-0.300\}$~h$^{-1}$ (mode~1) and $\{0.136,-0.300\}$~h$^{-1}$ (mode~2). We use $D\in[0,0.6]$~h$^{-1}$, $\mathcal X=[0.1,2.5]\times[0,4]$~g/L, $\Delta=0.5$~h, an $80$-h horizon, initial states $X\in[0.75,1.25]$ and $S\in[1.1,1.9]$~g/L, $s^c=(0.1,0.2)$ and $s^f=(0.02,0.04)$~g/L, and $\tau=4$~h ($d=8$, $\lambda_u\tau=0.68$ with $\lambda_u=0.170$~h$^{-1}$).
+
+\textit{Sampled reference diagnostics:} Consider $|X-X^\star|\le0.05$~g/L,
+$|S-S^\star|\le0.10$~g/L and queued deviations within $\pm0.03$~h$^{-1}$.
+At $d=8$, the sampled mismatch ratio is $0.576$. The mismatch formula
+evaluated with sampled constants gives $9.947$. The saved reference ratios
+$\widehat\beta_8\approx0.735$ and $\widehat\mu_8\approx1.92$ give
+\[
+\begin{aligned}
+\widehat h_a^*(8)&=\frac{\ln\widehat\mu_8}{-\ln\widehat\beta_8}\approx2.12,\\
+\widehat\lambda_8&=-\ln\widehat\beta_8-\frac{\ln\widehat\mu_8}{12}\approx0.253.
+\end{aligned}
+\]
+The sampled ADT margin is $9.88$ samples. The sampled periodic and
+arbitrary products are $\widehat\beta_8^{20}\widehat\mu_8^2\approx0.0079$
+and $\widehat\beta_8\widehat\mu_8\approx1.41$, respectively.
+Figure~\ref{fig:bio_all} shows the simulated responses.
+The largest sampled threshold in Table~\ref{tab:cert} is about $4.80$ samples
+for the bioreactor.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth,keepaspectratio]{bio_all_switching}
+\caption{Bioreactor responses at the nominal initial state and a delay of $4$ h.}
+\label{fig:bio_all}
+\end{figure*}
+\begin{figure*}[t]
+\centering
+\subfloat[$S$]{\includegraphics[width=0.30\textwidth]{bio_C_x2}}\hfill
+\subfloat[Input $D$]{\includegraphics[width=0.30\textwidth]{bio_C_u}}\hfill
+\subfloat[Mean cost versus delay]{\includegraphics[width=0.30\textwidth]{bio_C_cost}}
+\caption{Bioreactor queue comparison under ADT.}\label{fig:bio_C}
+\end{figure*}
+
+\textit{Response at the nominal initial state.}
+Take $(X(0),S(0))=(1.15,1.25)$~g/L. Figure~\ref{fig:bio_all}(a)--(c)
+shows the signals shared by the controllers. The biomass and substrate
+responses in Fig.~\ref{fig:bio_all}(d)--(i) show that PPO settles in
+$9.0$, $11.5$ and $9.0$~h under periodic, ADT and arbitrary switching,
+respectively. SAC settles in $14.5$, $11.0$ and $34.5$~h on the same
+signals. In the displayed arbitrary case, DDPG completes the horizon
+with continuing substrate excursions. Across the Monte Carlo cohort,
+SAC and PPO settle in $98$--$100\%$ of the runs, and DDPG settles in
+$13$--$33\%$. The dilution commands in Fig.~\ref{fig:bio_all}(j)--(l)
+remain within $[0,0.6]$~h$^{-1}$ for the displayed runs.
+\begin{table}
+\centering
+\caption{Ablation failure/settled percentages (F/S).}\label{tab:withwithout}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\renewcommand{\arraystretch}{0.92}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Method & Periodic & ADT & Arbitrary\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{CSTR, $\tau=0.3$ min}}\\
+Open loop & 10.0/0.0 & 100/0.0 & 93.3/0.0\\
+LQ, no predictor & 100/0.0 & 100/0.0 & 100/0.0\\
+RL, no queue & 0.0/0.0 & 5.6/4.4 & 8.9/5.6\\
+RL with queue & 0.0/83.3 & 3.3/80.0 & 4.4/57.8\\
+Predictor reference & 36.7/63.3 & 43.3/56.7 & 43.3/56.7\\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Bioreactor, $\tau=4$ h}}\\
+Open loop & 40.0/0.0 & 56.7/0.0 & 43.3/0.0\\
+LQ, no predictor & 0.0/0.0 & 0.0/0.0 & 0.0/3.3\\
+RL, no queue & 0.0/66.7 & 0.0/55.6 & 0.0/46.7\\
+RL with queue & 0.0/100 & 0.0/100 & 0.0/98.9\\
+Predictor reference & 0.0/100 & 0.0/100 & 0.0/100\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Effect of the command queue.}
+Figure~\ref{fig:bio_C}(a) shows the substrate response, and
+Fig.~\ref{fig:bio_C}(b) shows the corresponding commands. The substrate
+stays in the fine band from $9.0$~h with the queue and from $77.0$~h
+without it. Figure~\ref{fig:bio_C}(c) shows the mean cost and its
+variation across seeds. At the nominal delay, queue-aware PPO settles in
+$98.9$--$100\%$ of the ablation runs across the three switching families.
+In the ADT sweep, it settles in all runs at each tested delay. At $4$,
+$6$ and $8$~h, the queue-free settled fractions are $55.6\%$, $24.4\%$
+and $5.6\%$. Across $4392$ local PPO samples at the nominal delay,
+the normalised policy error has mean $0.013$ and maximum $0.085$,
+and $\widehat\delta=0.036$.
+
+\section{Conclusion}\label{sec:conclusion}
+We have studied the regulation of nonlinear switched systems with constant
+input delay and externally imposed switching. Including the pending
+commands in the state gives an exact sampled representation of the delayed
+loop. The actor uses the queue, the error history and the observed mode to
+compute a bounded input. We first derived a bound on the change in prediction
+across modes. We then used a Lyapunov--Krasovskii functional to relate the
+delay, the switching rate and the actor approximation error to a local
+practical exponential regulation estimate. The periodic and arbitrary
+switching cases follow from their respective switch-count bounds.
+
+The CSTR and bioreactor studies examined three switching families, multiple
+initial conditions and three training seeds. At the nominal delays under
+ADT, PPO settled in $80.0\%$ of the CSTR runs with the queue and $4.4\%$
+without it. The corresponding bioreactor fractions were $100\%$ and
+$55.6\%$. The CSTR delay sweep showed that this ordering depended on the
+delay. The individual responses explain the comparison through settling
+times, post-switch excursions and input variation. The sampled Lyapunov
+calculations link the numerical study to the quantities in the general
+stability conditions.
+
+\begin{thebibliography}{99}
+\bibitem{liberzon2003} D. Liberzon, \emph{Switching in Systems and Control}. Boston, MA, USA: Birkh\"auser, 2003.
+\bibitem{hespanha1999} J. P. Hespanha and A. S. Morse, ``Stability of switched systems with average dwell-time,'' in \emph{Proc. 38th IEEE Conf. Decision and Control}, 1999, pp.~2655--2660.
+\bibitem{morse1996} A. S. Morse, ``Supervisory control of families of linear set-point controllers---Part 1: Exact matching,'' \emph{IEEE Trans. Autom. Control}, vol.~41, no.~10, pp.~1413--1431, 1996.
+\bibitem{branicky1998} M. S. Branicky, ``Multiple Lyapunov functions and other analysis tools for switched and hybrid systems,'' \emph{IEEE Trans. Autom. Control}, vol.~43, no.~4, pp.~475--482, 1998.
+\bibitem{shorten2007} R. Shorten, F. Wirth, O. Mason, K. Wulff, and C. King, ``Stability criteria for switched and hybrid systems,'' \emph{SIAM Rev.}, vol.~49, no.~4, pp.~545--592, 2007.
+\bibitem{zhao2012} X. Zhao, L. Zhang, P. Shi, and M. Liu, ``Stability and stabilization of switched linear systems with mode-dependent average dwell time,'' \emph{IEEE Trans. Autom. Control}, vol.~57, no.~7, pp.~1809--1815, 2012.
+\bibitem{artstein1982} Z. Artstein, ``Linear systems with delayed controls: A reduction,'' \emph{IEEE Trans. Autom. Control}, vol.~27, no.~4, pp.~869--879, 1982.
+\bibitem{krstic2009} M. Krstic, \emph{Delay Compensation for Nonlinear, Adaptive, and PDE Systems}. Boston, MA, USA: Birkh\"auser, 2009.
+\bibitem{fridman2014} E. Fridman, \emph{Introduction to Time-Delay Systems: Analysis and Control}. Basel, Switzerland: Birkh\"auser, 2014.
+\bibitem{sun2006} X.-M. Sun, J. Zhao, and D. J. Hill, ``Stability and $L_2$-gain analysis for switched delay systems: A delay-dependent method,'' \emph{Automatica}, vol.~42, no.~10, pp.~1769--1774, 2006.
+\bibitem{lillicrap2016} T. P. Lillicrap \emph{et al.}, ``Continuous control with deep reinforcement learning,'' in \emph{Proc. Int. Conf. Learning Representations}, 2016.
+\bibitem{schulman2017} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov, ``Proximal policy optimization algorithms,'' arXiv:1707.06347, 2017.
+\bibitem{haarnoja2018} T. Haarnoja, A. Zhou, P. Abbeel, and S. Levine, ``Soft actor-critic: Off-policy maximum entropy deep reinforcement learning with a stochastic actor,'' in \emph{Proc. Int. Conf. Machine Learning}, 2018, pp.~1861--1870.
+\bibitem{sutton2018} R. S. Sutton and A. G. Barto, \emph{Reinforcement Learning: An Introduction}, 2nd ed. Cambridge, MA, USA: MIT Press, 2018.
+\bibitem{zhang2021adt} H. Zhang, H. Wang, B. Niu, L. Zhang, and A. M. Ahmad, ``Sliding-mode surface-based adaptive actor-critic optimal control for switched nonlinear systems with average dwell time,'' \emph{Inf. Sci.}, vol.~580, pp.~756--774, 2021.
+\bibitem{li2023} X. Li, L. Dong, L. Xue, and C. Sun, ``Hybrid reinforcement learning for optimal control of non-linear switching system,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, vol.~34, no.~11, pp.~9161--9170, 2023.
+\bibitem{greene2020} M. L. Greene, M. Abudia, R. Kamalapurkar, and W. E. Dixon, ``Model-based reinforcement learning for optimal feedback control of switched systems,'' in \emph{Proc. 59th IEEE Conf. Decision and Control}, 2020.
+\bibitem{katsikopoulos2003} K. V. Katsikopoulos and S. E. Engelbrecht, ``Markov decision processes with delays and asynchronous cost collection,'' \emph{IEEE Trans. Autom. Control}, vol.~48, no.~4, pp.~568--574, 2003.
+\bibitem{bouteiller2021} Y. Bouteiller, S. Ramstedt, G. Beltrame, C. Pal, and J. Binas, ``Reinforcement learning with random delays,'' in \emph{Proc. Int. Conf. Learning Representations}, 2021.
+\bibitem{cui2024} L. Cui, B. Pang, and Z.-P. Jiang, ``Learning-based adaptive optimal control of linear time-delay systems: A policy iteration approach,'' \emph{IEEE Trans. Autom. Control}, vol.~69, no.~1, pp.~629--636, 2024.
+\bibitem{berkenkamp2017} F. Berkenkamp, M. Turchetta, A. Schoellig, and A. Krause, ``Safe model-based reinforcement learning with stability guarantees,'' in \emph{Advances in Neural Information Processing Systems}, 2017.
+\bibitem{khalil2002} H. K. Khalil, \emph{Nonlinear Systems}, 3rd ed. Upper Saddle River, NJ, USA: Prentice Hall, 2002.
+\bibitem{postoyan2017} R. Postoyan, L. Bu\c{s}oniu, D. Ne\v{s}i\'c, and J. Daafouz, ``Stability analysis of discrete-time infinite-horizon optimal control with discounted cost,'' \emph{IEEE Trans. Autom. Control}, vol.~62, no.~6, pp.~2736--2749, 2017.
+\bibitem{hornik1991} K. Hornik, ``Approximation capabilities of multilayer feedforward networks,'' \emph{Neural Netw.}, vol.~4, no.~2, pp.~251--257, 1991.
+\bibitem{yazdi2009} M. Barkhordari Yazdi and M. R. Jahed-Motlagh, ``Stabilization of a CSTR with two arbitrarily switching modes using modal state feedback linearization,'' \emph{Chem. Eng. J.}, vol.~155, no.~3, pp.~838--843, 2009.
+\bibitem{henson1997} M. A. Henson and D. E. Seborg, Eds., \emph{Nonlinear Process Control}. Upper Saddle River, NJ, USA: Prentice Hall, 1997.
+\bibitem{yan2024} C. Yan, J. Xia, J. H. Park, W. Sun, and X. Xie, ``Observer-based adaptive optimized control for uncertain cyclic switched nonlinear systems: Reinforcement learning algorithm approach,'' \emph{IEEE Trans. Circuits Syst. I, Reg. Papers}, vol.~71, no.~5, pp.~2203--2216, 2024.
+\bibitem{chen2021} B. Chen, M. Xu, L. Li, and D. Zhao, ``Delay-aware model-based reinforcement learning for continuous control,'' \emph{Neurocomputing}, vol.~450, pp.~119--128, 2021.
+\bibitem{walsh2009} T. J. Walsh, A. Nouri, L. Li, and M. L. Littman, ``Learning and planning in environments with delayed feedback,'' \emph{Auton. Agents Multi-Agent Syst.}, vol.~18, no.~1, pp.~83--105, 2009.
+\bibitem{derman2021} E. Derman, G. Dalal, and S. Mannor, ``Acting in delayed environments with non-stationary Markov policies,'' in \emph{Proc. Int. Conf. Learning Representations}, 2021.
+\bibitem{lee2026} J. Lee, J. Kim, and S. Han, ``Delayed homomorphic reinforcement learning for environments with delayed feedback,'' arXiv:2604.03641, 2026.
+\bibitem{katsanikakis2025a} A. Katsanikakis and N. Bekiaris-Liberis, ``Input delay compensation for a class of switched linear systems via averaging exact predictor feedbacks,'' arXiv:2503.08446, 2025.
+\bibitem{katsanikakis2025b} A. Katsanikakis and N. Bekiaris-Liberis, ``Stabilization of linear switched systems with long constant input delay via average or averaging predictor feedbacks,'' arXiv:2506.03908, 2025.
+\bibitem{bhan2025} L. Bhan, P. Qin, M. Krstic, and Y. Shi, ``Neural operators for predictor feedback control of nonlinear delay systems,'' in \emph{Proc. Learning for Dynamics and Control Conf.}, PMLR vol.~283, 2025.
+\bibitem{manitius1979} A. Z. Manitius and A. W. Olbrot, ``Finite spectrum assignment problem for systems with delays,'' \emph{IEEE Trans. Autom. Control}, vol.~24, no.~4, pp.~541--552, 1979.
+\bibitem{fan2024} C. Fan, K.-F. Chu, X. Wang, K.-W. Kwok, and F. Iida, ``State transition learning with limited data for safe control of switched nonlinear systems,'' \emph{Neural Netw.}, vol.~180, Art.~no.~106695, 2024.
+\bibitem{niu2018} B. Niu and L. Li, ``Adaptive backstepping-based neural tracking control for MIMO nonlinear switched systems subject to input delays,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, vol.~29, no.~6, pp.~2638--2644, 2018.
+\bibitem{shu2026} F. Shu, M. Li, X. Liu, and J. Zhai, ``A linearization framework of switched nonlinear systems with input delay,'' \emph{J. Franklin Inst.}, vol.~363, no.~11, Art.~no.~108781, 2026.
+\bibitem{boffi2021} N. M. Boffi, S. Tu, N. Matni, J.-J. E. Slotine, and V. Sindhwani, ``Learning stability certificates from data,'' in \emph{Proc. Conf. Robot Learning}, PMLR, vol.~155, 2021, pp.~1341--1350.
+\bibitem{delayawarerl} B. Kumar, K. Kruusam\"ae, and A. K. Singh, ``DelayAwareRL: Reproducibility materials for delay-aware reinforcement learning of nonlinear switched systems,'' GitHub repository, 2026. [Online]. Available: \url{https://github.com/bhimkumar96/DelayAwareRL}
+\end{thebibliography}
+\end{document}

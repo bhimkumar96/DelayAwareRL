@@ -1,0 +1,14 @@
+{
+  "name": "bio_sac_aware_d8_s2",
+  "plant": "bio",
+  "algo": "SAC",
+  "d": 8,
+  "obs": "aware",
+  "seed": 2,
+  "steps": 60000,
+  "wall_seconds": 3728.5,
+  "versions": {
+    "torch": "2.10.0+cu128",
+    "sb3": "2.9.2"
+  }
+}
