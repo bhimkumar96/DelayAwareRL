@@ -1,4 +1,7 @@
 # Keep simulation results, figures, datasets and trained checkpoints versioned.
+/Manuscript.tex
+/Manuscript.pdf
+/build.ps1
 # Exclude only transient tooling and LaTeX build products.
 .github_sync/
 .paper_data_staging/
