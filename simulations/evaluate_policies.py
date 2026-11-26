@@ -1,12 +1,10 @@
-"""All evaluation experiments of the paper (frozen policies, no training).
+"""Evaluate the saved policies and write the numerical results to eval/.
 
-  python evaluate_policies.py            -> results/eval/*.npz, *.json
-E1 nominal : nominal IC, periodic/ADT/arbitrary; open loop, SAC/PPO/DDPG (seed 1),
-             model-based predictor reference (kappa o Pi).
-E2 monte   : 50 random ICs x 3 switching classes x {SAC,PPO,DDPG} x seeds 1-3 (+ reference).
-E3 sweep   : delay-aware vs delay-unaware PPO, 30 random ICs under ADT, seeds 1-3, all d.
-E4 cert    : Lyapunov-Krasovskii functional V along learned trajectories, sampled policy
-             error eps_pi = |pi_theta(z) - kappa(Pi_m(z))| on the local domain D, residuals.
+The nominal runs use seed 1. The Monte Carlo comparison uses 50 scenarios
+per switching family and three training seeds per algorithm. The ADT delay
+sweep compares PPO with and without the command queue using 30 scenarios
+per delay and seed. The Lyapunov diagnostics use transitions drawn from
+the frozen policies' ADT rollouts.
 """
 from __future__ import annotations
 

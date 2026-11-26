@@ -1,13 +1,8 @@
-"""Delay-augmented switched-process environment (augmented MDP of Section III).
+"""Gymnasium environment for the delayed switched plants.
 
-Augmented state z_k = (e_k, q_k, xi_k):
-  e_k  : plant error,
-  q_k  : pending-command queue (v_{k-d}, ..., v_{k-1}), oldest first (physical memory),
-  xi_k : finite causal memory of the actor (error history, mode/segment context).
-
-obs_mode = "aware"   : observation contains q_k (proposed delay-aware RL);
-obs_mode = "unaware" : identical observation without q_k (ablation).
-The actor never receives the model, the delay-free predictor, or future modes.
+The queue stores pending command deviations, oldest first. Both observation
+modes use the same error history and switching information. Only "aware"
+includes the queue in the observation.
 """
 from __future__ import annotations
 
@@ -138,9 +133,11 @@ class DelaySwitchedEnv(gym.Env):
         self.prev_x = old_x
         se = list(self._se(self.x))
         self.hist.append(se)
-        self.seg_cost += cost; self.seg_n += 1
+        self.seg_cost += cost
+        self.seg_n += 1
         switched = int(self.mode != old_mode)
-        self.switch_flag = float(switched); self.switches.append(switched)
+        self.switch_flag = float(switched)
+        self.switches.append(switched)
         if switched:
             self.prev_segment = se + [math.tanh(-self.seg_cost / max(self.seg_n, 1) / 3.0)]
             self.seg_cost, self.seg_n, self.dwell = 0.0, 0, 0

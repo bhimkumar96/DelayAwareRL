@@ -1,17 +1,4 @@
-"""Conference-style application figures for the delayed journal study.
-
-The script uses the frozen actors and the delayed switched environments of the
-journal paper.  It does not use the numerical data from the earlier no-delay
-conference paper.
-
-Outputs
--------
-figures/{cstr,bio}_all_switching.pdf
-    Nominal initial condition: SAC, PPO, DDPG and predictor reference under
-    periodic, ADT and arbitrary switching.
-figures/{cstr,bio}_five_ic.pdf
-    Individual trajectories for the same controllers over five initial conditions.
-"""
+"""Plot nominal and five-start responses of the frozen controllers."""
 from __future__ import annotations
 
 import sys

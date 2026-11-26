@@ -1,19 +1,12 @@
-"""Numerical evaluation of the constants in Theorem 2 (delay-dependent stabilization).
+"""Sample local Lyapunov ratios for the predictor reference.
 
-All quantities are computed in scaled coordinates  e~ = S_x^{-1} e,  v~ = v / u_span,
-so that ||zeta|| = ||(e~, q~)|| is dimensionless.  On the local domain
-D = {|e_i| <= r_e,i, |q^(i)| <= r_q} we estimate by dense sampling (numerical estimate,
-not an interval-arithmetic proof):
-  c1, c2     : eigen bounds of the (scaled) LQR matrices P_m, W_m(p) = p'P_m p
-  a, gamma_r : one-step decrease of the delay-free reference with input perturbation r
-  L_kappa    : max ||K_m||
-  mu0        : max_{m,j} lambda_max(P_m^{-1} P_j)
-  L_Pi,c_inv : ||Pi_m(zeta)|| <= L_Pi ||zeta||,  ||zeta||^2 <= c_inv (||Pi_m||^2 + ||q||^2)
-  Lambda_d   : mode-mismatch gain ||Pi_j - Pi_m|| <= Lambda_d ||zeta||
-Analytic bounds (Theorem 2):  q_bar = max(a_eff + 2 alpha L_k^2 / c1, theta),
-  mu_d = (sqrt(mu0) + Lambda_d sqrt(c2 / c_low))^2,  T_a^* = ln mu_d / (-ln q_bar).
-Direct (sampled) values: q_hat = max V_m(z+)/V_m(z) for the reference closed loop
-within a mode, mu_hat = max V_j(z)/V_m(z).  (alpha, theta) minimise T_a^*.
+States and pending commands are divided by their respective scales. The
+"direct" record gives the largest sampled within-mode and cross-mode ratios
+of the chosen Lyapunov functional. The "analytic" record evaluates the
+manuscript's formulas with constants estimated from the local samples.
+Both records are diagnostics for the sampled region.
+
+Run this script to update certificate/constants.json.
 """
 from __future__ import annotations
 

@@ -1,19 +1,14 @@
-"""Why do some trained actors not stabilize the plant?  (Section V, 'Analysis of the actors')
+"""Compute local actor offsets, gains and spectral radii.
 
-For every frozen actor at the nominal delay, the actor is linearized at the operating point
-(e = 0, q = 0, mid-dwell context as met in training: 6 samples since the
-last switch, one recent switch) and compared with the predictor reference
-kappa_m o Pi_m of Theorem 4.1:
-  * offset   : steady input u_off = pi(o_rest) issued at the operating point (input units);
-  * gains    : static error gain sum_l dpi/de_{k-l} and queue gains dpi/dq^{(i)};
-  * rho_m    : spectral radius of the linearized delayed closed loop in mode m
-               (state: e_k..e_{k-4}, q_k); rho_m < 1 is needed for local stability;
-  * eps_0    : |pi - kappa o Pi| at the operating point (= |u_off|, a lower bound on eps_pi);
-  * gain_err : ||K_actor - K_ref|| / ||K_ref|| on the static (e, q) gains in scaled units;
-  * sat      : fraction of saturated commands (|a| > 0.98) on 10 ADT test runs;
-  * tail statistics on the same runs (second half): steady offset of e_2 and its standard
-    deviation about that offset (oscillation).
-  python actor_diagnostics.py [tag]  -> eval/diagnose{_tag}.json   (tag 'long': longer SAC/DDPG training)
+The linearisation uses zero error, zero queued deviations,
+and a fixed switching context: six samples since the last switch and one
+recent switch. The spectral radius describes this fixed-context linear model.
+For an actor with a nonzero command offset, the operating point is not a
+fixed point of that actor's closed loop.
+
+The ADT rollouts also give the fraction of actions with |a| > 0.98 and the
+offset and standard deviation of the second plant state over the second half
+of completed runs. Pass "long" to use the 300,000-step CSTR checkpoints.
 """
 from __future__ import annotations
 
