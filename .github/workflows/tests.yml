@@ -1,0 +1,22 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install the packages needed by the tests
+        run: |
+          grep -E '^(numpy|scipy|pandas|matplotlib|gymnasium|numba)==' requirements.txt > test-requirements.txt
+          python -m pip install --upgrade pip
+          python -m pip install -r test-requirements.txt
+      - name: Run the tests
+        run: python -W ignore -m unittest discover tests -v

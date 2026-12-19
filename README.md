@@ -1,5 +1,7 @@
 # Delay-Aware RL Control of Nonlinear Switched Systems
 
+[![tests](https://github.com/bhimkumar96/DelayAwareRL/actions/workflows/tests.yml/badge.svg)](https://github.com/bhimkumar96/DelayAwareRL/actions/workflows/tests.yml) [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 Simulation code, trained policies and supplementary material for the paper
 
 > B. Kumar, K. Kruusamäe and A. K. Singh, *Delay-Aware Reinforcement Learning Control for Nonlinear Switched Systems with Unknown Modes and Time-Varying Input Delay*.
@@ -35,12 +37,22 @@ simulations/                 code of the paper
 supplementary/
   Supplementary Material.pdf / .tex
   run_supplementary.py       reproduces the results of the supplementary material
+tests/
+  test_reproduction.py       quick checks against the stored results (about one minute)
 ```
+
+## Quick check
+
+```text
+python -m pip install -r requirements.txt
+python -m unittest discover tests
+```
+
+The tests verify the stored certificates and rerun closed-loop tests of the paper, comparing them with the stored results. They run automatically on every pull request.
 
 ## Reproducing the results
 
 ```text
-python -m pip install -r requirements.txt
 sh simulations/run_main.sh
 python supplementary/run_supplementary.py
 ```
@@ -48,6 +60,10 @@ python supplementary/run_supplementary.py
 The trained policies and baseline checkpoints are included, so the scripts only evaluate them. To train a policy again, move its file out of `simulations/unknown_results` (for example `cstr_1.json` or `checkpoints/cstr_1_sac.zip`). Training all policies takes several hours on a desktop computer. On Windows, run the scripts in a visible terminal and keep the computer awake, because background processes may be throttled.
 
 `python simulations/design.py --synthesize` and `python simulations/pair_dual.py --synthesize` solve the matrix inequalities again (requires `cvxpy`). Without the flag, both scripts verify the stored certificates.
+
+## Contributing
+
+Improvements are welcome: bug fixes, faster code, new processes, new controllers and new baselines. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the structure of the code, the tests and how to open a pull request, and use the issue templates to report problems or suggest features. All contributors are expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Citation
 
