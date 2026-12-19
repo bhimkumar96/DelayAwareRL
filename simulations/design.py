@@ -5,7 +5,6 @@ python design.py --synthesize solve afresh, verify, then save (also CVXPY, Clara
 
 The verification uses the saved matrices, not solver status. A rational
 positive-definiteness check supplements the floating-point edge norms.
-See bounds_notes.md for the analytic estimates used in that check.
 """
 import argparse
 from fractions import Fraction as Q

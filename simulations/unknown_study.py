@@ -1,6 +1,6 @@
-"""All simulation studies of the manuscript.
+"""Simulation studies of the paper.
 
-python unknown_study.py [comparison|learning|components|weights|noise]
+python unknown_study.py [comparison|learning|heldout|components|weights|noise]
 """
 import json
 import sys
@@ -34,7 +34,7 @@ def controller(name, seed, method):
     return load(name, seed, method)
 
 
-# ---------------------------------------------------------------------- main comparison
+# main comparison
 def distinguishable(plant, run, case):
     """Samples at which another mode, and another pair, predicts a different transition."""
     params, cstr, _, scales = plant_data(plant)[:4]
@@ -98,7 +98,7 @@ def comparison():
     print(data[data.controller == METHODS[-1]].groupby("plant")[["samples", "mode_distinct", "mode_right", "pair_distinct", "pair_right"]].sum())
 
 
-# ----------------------------------------------------------------------- learning curves
+# learning curves
 def learning_job(item):
     name, seed = item
     plant = make_plant(name)
@@ -123,7 +123,7 @@ def learning():
     pd.DataFrame(rows).to_csv(RESULTS/"learning_curves.csv", index=False)
 
 
-# ----------------------------------------------------- ablation, weight and noise (CSTR)
+# ablation, weight and noise (CSTR)
 def study_cases(plant):
     return tuple(standard_scenarios(plant, BOUNDS[plant.name], BASE, STARTS))
 
@@ -209,7 +209,7 @@ def noise():
     print(f.groupby(["plant", "controller", "noise"], sort=False)[["correct_mode", "correct_age"]].mean().unstack().round(3).to_string())
 
 
-# ------------------------------------------------- shared held-out bank for all training runs
+# shared held-out bank for all training runs
 def heldout_job(item):
     name, seed, method = item
     plant = make_plant(name)

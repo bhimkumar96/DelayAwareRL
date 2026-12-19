@@ -1,4 +1,4 @@
-"""Figures and tables of the manuscript, from the files in unknown_results."""
+"""Figures and tables of the paper, made from the files in unknown_results."""
 import json
 import numpy as np
 import pandas as pd
@@ -184,7 +184,7 @@ def noise_curves():
             save(fig, f"noise_{name}_{key}")
 
 
-# ------------------------------------------------------------------------------- tables
+# tables
 def write(name, columns, head, rows):
     text = "\n".join([rf"\begin{{tabular}}{{@{{}}{columns}@{{}}}}\toprule", *head, r"\midrule", *rows, r"\bottomrule\end{tabular}", ""])
     (RESULTS/f"{name}.tex").write_text(text, encoding="utf8")

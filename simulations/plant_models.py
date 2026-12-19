@@ -10,7 +10,7 @@ Three applications use the same interface:
 
 The targets are open-loop unstable in every mode and each process shares a common equilibrium.
 
-Notation follows the manuscript: e = x - x*, v = u - u*, queue q = (v_{k-d},...,v_{k-1}),
+Notation follows the paper: e = x - x*, v = u - u*, queue q = (v_{k-d},...,v_{k-1}),
 F_m(e, a) = exact sampled flow over one period with applied input deviation a,
 Pi_m(e, q) = d-step predictor under the current mode m.
 """
@@ -43,7 +43,7 @@ class Plant:
     substeps: int = 10
     mode_params: dict = field(default_factory=dict)
 
-    # ------------------------------------------------------------------ model
+    # model
     def rhs(self, x, u, m):  # pragma: no cover - overridden
         raise NotImplementedError
 
@@ -71,7 +71,7 @@ class Plant:
             p = self.F(p, float(a), m)
         return p
 
-    # --------------------------------------------------------------- helpers
+    # helpers
     @property
     def N(self):
         return int(round(self.horizon / self.dt))
@@ -95,7 +95,7 @@ class Plant:
     def sample_ic(self, rng):  # pragma: no cover - overridden
         raise NotImplementedError
 
-    # ------------------------------------------------- linearisation & LQR
+    # linearisation & LQR
     def linearise(self, m, h=1e-5):
         n = self.n
         A = np.zeros((n, n))
@@ -268,7 +268,7 @@ def make_plant(name: str) -> Plant:
     return PLANTS[name]()
 
 
-# ---------------------------------------------------------------- switching
+# switching
 def periodic_signal(N, dwell, first=1):
     return np.array([first if (k // dwell) % 2 == 0 else 3 - first for k in range(N + 1)], int)
 
@@ -329,7 +329,7 @@ def make_signal(kind, plant: Plant, rng):
     raise ValueError(kind)
 
 
-# ------------------------------------------------------- reference policies
+# reference policies
 class PredictorLQR:
     """Model-based reference kappa_m(Pi_m(e,q)) of Theorem 1 (used for analysis and
     as a model-based comparison; it is never used by the RL actor)."""

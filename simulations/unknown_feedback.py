@@ -1,21 +1,15 @@
-"""Delay-aware RL for switched processes whose active mode and delay are not measured.
+"""Delay-aware controller for switched processes with unmeasured mode and input delay.
 
-What the controller knows: the equations of every subsystem, the delay bounds, the measured
-state and its own past commands. What it does not know: which mode is active, when the mode
-changes, and which stored command the actuator applies.
+Parameters w:
+    w[0:2]   linear gain G
+    w[2:5]   gain on (r1^2, r1 r2, r2^2)
+    w[7:11]  gain on (r1^3, r1^2 r2, r1 r2^2, r2^3)
+    w[5]     forgetting factor of the mode memory
+    w[6]     weight of the delay estimate
+    w[11]    threshold of the certified layer divided by c
 
-After each sample the last transition is compared with the prediction of every (mode, delay)
-pair. The closest pair is the estimate. The last five mode estimates and the last delay
-estimate weight a prediction of the state at which a new command can first act. A feedback
-with a few coefficients acts on this predicted state. The coefficients are learned.
-
-Parameters: w[0:2] linear gain, w[2:5] gain on (r1^2, r1 r2, r2^2), w[7:11] gain on (r1^3, r1^2 r2, r1 r2^2, r2^3), w[5] forgetting factor of
-the mode memory, w[6] confidence in the delay estimate, w[11] threshold of the certified layer divided by c.
-
-Certified layer: before the command is issued it is projected onto the interval on which the successor of every
-(mode, age) pair contracts in the node norm of design.json. After the measurement the previous pair is kept if its excess
-residual fits in the unused contraction margin; otherwise the closest pair is chosen. The node stores the last two
-selected modes (CSTR) or nothing (bioreactor).
+Node matrices of the certified layer are read from design.json. The node stores the
+last two selected modes for the CSTR and nothing for the bioreactor.
 """
 import json
 import math
@@ -56,7 +50,7 @@ THRESHOLD = (.02, 2.)
 PARAMS = len(START)
 
 
-# ------------------------------------------------------------------ process and estimator
+# process and estimator
 @njit(nogil=True)
 def rk4(a, b, u, p, cstr, n):
     h = (.1 if cstr else .5)/n
@@ -106,7 +100,7 @@ def identify(a0, b0, a1, b1, q, params, cstr, scales, mode, age, tol):
     return 1+k//2, lo+k % 2
 
 
-# ---------------------------------------------------------------------------- controller
+# controller
 @njit(nogil=True)
 def weights(memory, age, lo, forget, trust):
     """Weight of mode 1 and of the smaller age. Zeros in memory and age mean no estimate yet."""
@@ -165,7 +159,7 @@ def shift(values, new):
     values[0] = new
 
 
-# ------------------------------------------------------------------------ certified layer
+# certified layer
 def layer_data(plant):
     d = json.loads((BASE/"design.json").read_text())[plant.name]
     return np.array(d["P"]), d["gamma"], d["beta"], float(d["c_max"])
@@ -295,7 +289,7 @@ def trial_costs(w, modes, ages, states, params, cstr, target, scales, band, limi
     return out, count
 
 
-# ------------------------------------------------------------------------------ learning
+# learning
 def plant_data(plant):
     return (np.array(list(plant.mode_params.values())), plant.name == "cstr", plant.x_star, plant.x_scale,
             plant.band, np.array(STATE_LIMITS[plant.name]))
@@ -385,7 +379,7 @@ def train(name, seed):
     print(name, seed, steps, theta.round(3), flush=True)
 
 
-# ---------------------------------------------------------- common evaluation of all methods
+# common evaluation of all methods
 class Context:
     """Information available to every controller at one sample, for a batch of runs."""
     def __init__(self, plant, states):

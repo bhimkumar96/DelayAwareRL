@@ -40,7 +40,7 @@ class DelaySwitchedEnv(gym.Env):
         self.action_space = spaces.Box(-1.0, 1.0, (1,), np.float32)
         self.observation_space = spaces.Box(-5.0, 5.0, (dim,), np.float32)
 
-    # ------------------------------------------------------------- utilities
+    # utilities
     def _se(self, x):
         return np.clip((x - self.P.x_star) / self.P.x_scale, -5, 5)
 
@@ -63,7 +63,7 @@ class DelaySwitchedEnv(gym.Env):
         o += list(self.prev_segment)
         return np.asarray(o, np.float32)
 
-    # ------------------------------------------------------------------ API
+    # API
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         rng = self.np_random
