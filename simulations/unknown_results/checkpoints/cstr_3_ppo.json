@@ -1,0 +1,159 @@
+{
+  "plant": "cstr",
+  "seed": 3,
+  "controller": "PPO",
+  "selected_steps": 917504,
+  "curve": [
+    {
+      "steps": 65536,
+      "runs": 48,
+      "settled": 0,
+      "violations": 48,
+      "mean_cost": 7.626193809139516,
+      "median_settling": NaN,
+      "correct_mode": 1.0,
+      "correct_age": 0.9473529866043213
+    },
+    {
+      "steps": 131072,
+      "runs": 48,
+      "settled": 0,
+      "violations": 21,
+      "mean_cost": 3.612607259707328,
+      "median_settling": NaN,
+      "correct_mode": 1.0,
+      "correct_age": 0.9788683977123593
+    },
+    {
+      "steps": 196608,
+      "runs": 48,
+      "settled": 0,
+      "violations": 27,
+      "mean_cost": 4.206425624357187,
+      "median_settling": NaN,
+      "correct_mode": 1.0,
+      "correct_age": 0.9714797003377864
+    },
+    {
+      "steps": 262144,
+      "runs": 48,
+      "settled": 8,
+      "violations": 21,
+      "mean_cost": 3.231548373548971,
+      "median_settling": 17.150000000000002,
+      "correct_mode": 1.0,
+      "correct_age": 0.9804586818180011
+    },
+    {
+      "steps": 327680,
+      "runs": 48,
+      "settled": 0,
+      "violations": 20,
+      "mean_cost": 2.6888988526831525,
+      "median_settling": NaN,
+      "correct_mode": 1.0,
+      "correct_age": 0.9852591254142219
+    },
+    {
+      "steps": 393216,
+      "runs": 48,
+      "settled": 9,
+      "violations": 11,
+      "mean_cost": 1.9587745689461749,
+      "median_settling": 18.6,
+      "correct_mode": 1.0,
+      "correct_age": 0.9914030903608309
+    },
+    {
+      "steps": 458752,
+      "runs": 48,
+      "settled": 0,
+      "violations": 6,
+      "mean_cost": 1.1656023630926182,
+      "median_settling": NaN,
+      "correct_mode": 1.0,
+      "correct_age": 0.9943381719120082
+    },
+    {
+      "steps": 524288,
+      "runs": 48,
+      "settled": 1,
+      "violations": 17,
+      "mean_cost": 2.8232618783995265,
+      "median_settling": 18.5,
+      "correct_mode": 1.0,
+      "correct_age": 0.9907793697771772
+    },
+    {
+      "steps": 589824,
+      "runs": 48,
+      "settled": 15,
+      "violations": 11,
+      "mean_cost": 1.6637535598873183,
+      "median_settling": 15.0,
+      "correct_mode": 1.0,
+      "correct_age": 0.9920684058744329
+    },
+    {
+      "steps": 655360,
+      "runs": 48,
+      "settled": 5,
+      "violations": 4,
+      "mean_cost": 0.8212337001549148,
+      "median_settling": 17.8,
+      "correct_mode": 1.0,
+      "correct_age": 0.9947735141658752
+    },
+    {
+      "steps": 720896,
+      "runs": 48,
+      "settled": 14,
+      "violations": 5,
+      "mean_cost": 0.8932543204678488,
+      "median_settling": 16.450000000000003,
+      "correct_mode": 1.0,
+      "correct_age": 0.9950908812580685
+    },
+    {
+      "steps": 786432,
+      "runs": 48,
+      "settled": 27,
+      "violations": 2,
+      "mean_cost": 0.5463915222740053,
+      "median_settling": 15.3,
+      "correct_mode": 1.0,
+      "correct_age": 0.9952083333333334
+    },
+    {
+      "steps": 851968,
+      "runs": 48,
+      "settled": 8,
+      "violations": 3,
+      "mean_cost": 0.8366743382963501,
+      "median_settling": 18.15,
+      "correct_mode": 1.0,
+      "correct_age": 0.99125
+    },
+    {
+      "steps": 917504,
+      "runs": 48,
+      "settled": 17,
+      "violations": 0,
+      "mean_cost": 0.27377679929283744,
+      "median_settling": 17.5,
+      "correct_mode": 1.0,
+      "correct_age": 0.9952083333333334
+    },
+    {
+      "steps": 983040,
+      "runs": 48,
+      "settled": 17,
+      "violations": 1,
+      "mean_cost": 0.43140332059147507,
+      "median_settling": 17.6,
+      "correct_mode": 1.0,
+      "correct_age": 0.9952083333333334
+    }
+  ],
+  "seconds": 831.2199164999997
+}

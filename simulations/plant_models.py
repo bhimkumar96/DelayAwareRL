@@ -1,13 +1,14 @@
 """Switched nonlinear process models with input delay.
 
-Two applications are defined with the same interface:
+Three applications use the same interface:
   * CSTR   : two-mode exothermic reactor (Barkhordari Yazdi & Jahed-Motlagh, 2009),
              input = coolant temperature T_c, delayed by tau = d*DT.
   * BIO    : two-mode Haldane chemostat (Henson & Seborg kinetics),
              input = dilution rate D, delayed by tau = d*DT.
 
-Both targets are open-loop unstable in every mode, and the equilibrium
-(x*, u*) is common to the modes, as required by the theory.
+  * Compressor: two-mode Greitzer model, with the delayed outlet throttle gain.
+
+The targets are open-loop unstable in every mode and each process shares a common equilibrium.
 
 Notation follows the manuscript: e = x - x*, v = u - u*, queue q = (v_{k-d},...,v_{k-1}),
 F_m(e, a) = exact sampled flow over one period with applied input deviation a,
@@ -206,7 +207,61 @@ class Bioreactor(Plant):
     nominal_ic = np.array([1.15, 1.25])
 
 
-PLANTS = {"cstr": CSTR, "bio": Bioreactor}
+class CentrifugalCompressor(Plant):
+    """Two-state Greitzer surge model with a switched effective plenum volume.
+
+    The compressor curve and the reference geometry use Shafieian et al.
+    (2019), Table 1 and equations (1), (2) and (8).
+    """
+
+    H, W, psi_zero, duct_length, base_B = 0.18, 0.25, 0.30, 3.0, 1.8
+    flow_target = 0.45
+    state_limits = ((0.30, 0.56), (0.65, 0.74))
+    initial_box = ((0.40, 0.50), (0.632, 0.666))
+
+    def __init__(self):
+        pressure = self.characteristic(self.flow_target)
+        gain = self.flow_target / math.sqrt(pressure)
+        super().__init__(name="compressor", n=2, dt=1.0, horizon=200.0,
+                         x_star=np.array([self.flow_target, pressure]), u_star=gain,
+                         u_min=gain - 0.30, u_max=gain + 0.30,
+                         x_scale=np.array([0.15, 0.10]), time_unit="nondim.", substeps=8,
+                         mode_params={1: 1.0, 2: 1.5})
+        self.x_scale_cost = (np.array([0.07, 0.035]), np.array([0.010, 0.008]))
+        self.band = self.x_scale_cost[1].copy()
+        initial_flow = self.flow_target - 2.0 * self.band[0]
+        self.nominal_ic = np.array([initial_flow, self.characteristic(initial_flow)])
+        self.labels = (r"Flow $\Phi$", r"Pressure $\Psi$")
+        self.u_label = r"Throttle $u$"
+        self.state_names = ("Phi", "Psi")
+        self.u_name = "u"
+        self.pressure_gains = {
+            mode: 1.0 / (4.0 * self.base_B**2 * self.duct_length * volume_ratio)
+            for mode, volume_ratio in self.mode_params.items()
+        }
+
+    def characteristic(self, flow):
+        offset = flow / self.W - 1.0
+        return self.psi_zero + self.H * (1.0 + 1.5 * offset - 0.5 * offset**3)
+
+    def rhs(self, flow, pressure, gain, mode):
+        return ((self.characteristic(flow) - pressure) / self.duct_length,
+                self.pressure_gains[mode] * (flow - gain * math.sqrt(max(0.0, pressure))))
+
+    def stage_cost_x(self, e):
+        coarse, fine = self.x_scale_cost
+        return (ph(e[0] / coarse[0]) + ph(e[1] / coarse[1])
+                + 0.1 * (ph(e[0] / fine[0]) + ph(e[1] / fine[1])))
+
+    def admissible(self, x):
+        lower, upper = self.state_limits
+        return bool(lower[0] <= x[0] <= upper[0] and lower[1] <= x[1] <= upper[1])
+
+    def sample_ic(self, rng):
+        return np.array([rng.uniform(*bounds) for bounds in self.initial_box])
+
+
+PLANTS = {"cstr": CSTR, "bio": Bioreactor, "compressor": CentrifugalCompressor}
 
 
 def make_plant(name: str) -> Plant:
@@ -258,6 +313,7 @@ SWITCHING = {
     # periodic dwell (samples), ADT (Ta samples, N0), arbitrary switch probability per sample
     "cstr": dict(dwell=10, Ta=12, N0=2, prob=0.12),
     "bio": dict(dwell=10, Ta=12, N0=2, prob=0.12),
+    "compressor": dict(dwell=10, Ta=12, N0=2, prob=0.12),
 }
 
 

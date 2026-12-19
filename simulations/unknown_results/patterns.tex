@@ -1,0 +1,17 @@
+\begin{tabular}{@{}llrrrrrrr@{}}\toprule
+ & & \multicolumn{3}{c}{Switching signal (60 tests each)} & \multicolumn{4}{c}{Delay pattern (45 tests each)}\\
+\cmidrule(lr){3-5}\cmidrule(l){6-9}
+Process & Controller & Periodic & ADT & Arbitrary & Random & Held & Alternating & Blocks\\
+\midrule
+CSTR & SAC & 59 & 58 & 57 & 45 & 43 & 44 & 42\\
+ & PPO & 17 & 30 & 26 & 12 & 21 & 15 & 25\\
+ & DDPG & 11 & 16 & 13 & 6 & 15 & 5 & 14\\
+ & Predictor LQR & 21 & 18 & 18 & 0 & 26 & 0 & 31\\
+ & Delay-aware RL & 60 & 59 & 58 & 45 & 44 & 45 & 43\\
+\midrule
+Bioreactor & SAC & 60 & 60 & 60 & 45 & 45 & 45 & 45\\
+ & PPO & 27 & 31 & 26 & 15 & 24 & 17 & 28\\
+ & DDPG & 60 & 60 & 60 & 45 & 45 & 45 & 45\\
+ & Predictor LQR & 40 & 39 & 41 & 30 & 45 & 0 & 45\\
+ & Delay-aware RL & 60 & 60 & 60 & 45 & 45 & 45 & 45\\
+\bottomrule\end{tabular}

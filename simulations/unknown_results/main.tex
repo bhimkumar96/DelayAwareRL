@@ -1,0 +1,15 @@
+\begin{tabular}{@{}llrrrr@{}}\toprule
+Process & Controller & Settled & Violations & Cost & $t_s$\\
+\midrule
+CSTR & SAC & 174 & 6 & 0.533 & 3.10\\
+ & PPO & 73 & 5 & 0.520 & 17.50\\
+ & DDPG & 40 & 16 & 1.334 & 6.50\\
+ & Predictor LQR & 57 & 123 & 5.879 & 1.00\\
+ & Delay-aware RL & 177 & 3 & 0.360 & 2.90\\
+\midrule
+Bioreactor & SAC & 180 & 0 & 0.187 & 11.50\\
+ & PPO & 84 & 60 & 2.929 & 42.00\\
+ & DDPG & 180 & 0 & 0.207 & 13.00\\
+ & Predictor LQR & 120 & 0 & 1.319 & 8.50\\
+ & Delay-aware RL & 180 & 0 & 0.182 & 11.00\\
+\bottomrule\end{tabular}

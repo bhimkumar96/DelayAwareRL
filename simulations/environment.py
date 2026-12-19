@@ -35,7 +35,7 @@ class DelaySwitchedEnv(gym.Env):
         self.fixed_signal, self.fixed_x0, self.fixed_q0 = signal, x0, q0
         n = self.P.n
         dim = 2 * n + 4 + HISTORY_LEN * n + (n + 1)
-        if obs_mode == "aware":
+        if obs_mode in ("aware", "buffer"):
             dim += self.d
         self.action_space = spaces.Box(-1.0, 1.0, (1,), np.float32)
         self.observation_space = spaces.Box(-5.0, 5.0, (dim,), np.float32)
@@ -54,7 +54,7 @@ class DelaySwitchedEnv(gym.Env):
         se = self._se(self.x)
         rate = np.clip((self.x - self.prev_x) / P.dt / P.x_scale, -5, 5)
         o = list(se) + list(rate)
-        if self.obs_mode == "aware":
+        if self.obs_mode in ("aware", "buffer"):
             o += [v / P.u_span for v in self.q]
         o += [-1.0 if self.mode == 1 else 1.0, self.switch_flag,
               min(self.dwell * P.dt / (10 * P.dt), 5.0), min(sum(self.switches) / 5.0, 1.0)]
@@ -114,15 +114,18 @@ class DelaySwitchedEnv(gym.Env):
         self.switches = deque([0] * 20, maxlen=20)
         return self.obs(), {}
 
+    def _applied_command(self, command):
+        if not self.d:
+            return command
+        applied = self.q[0]
+        self.q.append(command)
+        return applied
+
     def step(self, action):
         P = self.P
         a = float(np.clip(np.asarray(action, dtype=float).ravel()[0], -1.0, 1.0))
         v = P.clip_u(P.u_star + P.u_span * a) - P.u_star      # issued command deviation
-        if self.d > 0:
-            applied = self.q[0]
-            self.q.append(v)                                   # deque(maxlen=d) drops oldest
-        else:
-            applied = v
+        applied = self._applied_command(v)
         old_x, old_mode = self.x.copy(), self.mode
         self.x = P.flow(self.x, P.u_star + applied, old_mode)
         self.k += 1

@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "Please cite this repository when using these research materials."
-title: "DelayAwareRL: Reproducibility materials for delay-aware reinforcement learning of nonlinear switched systems"
+message: "If you use this code, please cite it as below."
+title: "Delay-Aware Reinforcement Learning Control for Nonlinear Switched Systems with Unknown Modes and Time-Varying Input Delay: code and supplementary material"
 type: software
 authors:
   - family-names: Kumar
@@ -10,3 +10,4 @@ authors:
   - family-names: Singh
     given-names: Arun Kumar
 repository-code: "https://github.com/bhimkumar96/DelayAwareRL"
+license: MIT

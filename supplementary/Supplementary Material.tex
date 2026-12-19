@@ -1,0 +1,250 @@
+\documentclass[journal]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xr-hyper}
+% References to the paper are read from paper.aux, the aux file of the paper, if it is present.
+\externaldocument[P-]{paper}
+\graphicspath{{../simulations/unknown_results/}}
+\renewcommand{\thesection}{S\Roman{section}}
+\renewcommand{\thetable}{S\Roman{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\theequation}{S\arabic{equation}}
+
+\begin{document}
+\title{Supplementary Material for ``Delay-Aware Reinforcement Learning Control
+for Nonlinear Switched Systems with Unknown Modes and Time-Varying Input Delay''}
+\author{Bhim Kumar, Karl Kruusam\"ae, and Arun Kumar Singh}
+\maketitle
+
+This document contains the training details, the computation of the constants
+of the certified layer and additional simulation results. Equations, tables and figures without the prefix
+S refer to the paper.
+
+\section{Details of the Policy Search}\label{sup:search}
+The parameters of Algorithm~\ref{P-alg:learning} that are not given in
+Appendix~\ref{P-app:training} of the paper are as follows. In the first stage, the starting errors have independent random signs. Their
+magnitudes are uniform on \(0.10\) to \(0.45\) times each band for the CSTR and
+\(0.55\) to \(1.65\) times each band for the bioreactor. Each batch contains
+three pairs, with a randomly selected switching family per pair. The first pair
+compares constant ages, the second compares opposite phases of alternating ages
+and the third compares independent and mode-linked delays. In each of the first
+two pairs the mode is held constant with probability \(0.3\). The second stage
+uses the initial-state boxes and \(12\) pairs per batch, four for each switching
+family, which compare independent and mode-linked ages. In the four pairs with
+periodic switching, the independent ages are replaced by the constant age
+\(\overline d\). The validation pairs of the second stage are built in the same way.
+
+In each iteration, the current policy, the Gaussian mean and a set of draws are
+ranked with \(\lambda=0.2\). The number of draws is \(30\) in the first stage
+and \(14\) in the second stage. The best five update the mean and covariance with
+\(\eta_1=0.85\) and \(\eta_2=0.70\). The same initial distribution is used for
+both processes. The initial means of \(G\) and \(H\) are zero, those of
+\(\tau_\sigma\) and \(\tau_d\) are \(0.5\), and that of \(\tau_V\) is \(0.2\). The
+initial standard deviations are \(2\) for \(G\), \(1\) for \(H\), \(0.25\) for
+\(\tau_\sigma\) and \(\tau_d\), whose draws are limited to \([0,1]\), and
+\(0.18\) for \(\tau_V\), whose draws are limited to \([0.02,2]\). The matrix \(\Sigma_0\) is
+\(0.0003\) times the initial covariance in the first stage and \(0.003I\) in
+the second stage.
+
+The first stage uses \(30\) iterations of \(30\)-sample trials and \(24\)
+validation pairs of length \(72\). The second stage uses \(40\) iterations of
+\(52\)-sample trials and \(60\) validation pairs of length \(60\). A validation
+step follows every fifth iteration. Validation compares the current policy, the
+updated mean and the three best candidates. The mean is moved by \(15\) per cent
+towards the selected policy. Each training run uses at most \(971{,}520\)
+transitions for the search and at most \(391{,}680\) transitions for the
+validation. The certified layer is switched off in the first stage and on in the
+second stage, in both the training and the validation trials.
+
+\section{Learned Parameters}
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Learned parameters of the proposed controller. The entries of \(H\) are ordered as in (\ref{P-eq:features}) of the paper.}
+\label{tab:learned}
+\setlength{\tabcolsep}{5pt}
+\input{../simulations/unknown_results/learned.tex}
+\end{table*}
+
+\section{Constants of the Certified Layer}\label{sup:layer}
+The matrices of the layer are computed in the coordinates of
+Section~\ref{P-sec:layer} of the paper. For the CSTR, the nodes store the two
+last selected modes, newest first, and missing entries at the start are set to
+mode \(1\). For the bioreactor, there is one node. The inequalities
+(\ref{P-eq:sdp}) of the paper were solved once with CVXPY and Clarabel for the
+linearisation of the exact sampled map, with \(\zeta=0.995\) for the CSTR and
+\(\zeta=0.94\) for the bioreactor, the bounds \(c^{-2}I\preceq X_i\preceq I\)
+with \(c=25\) and \(c=12\), respectively, and a lower bound of \(10^{-6}I\) on
+each block. The saved matrices were then checked independently of the solver.
+For both the exact sampled map and the Runge--Kutta map of the simulation, the
+inequalities (\ref{P-eq:lin}) of the paper with a margin of \(10^{-7}I\) and the
+bounds \(I\preceq P_i\preceq c^2I\) were verified by exact rational Schur
+complements, with rational enclosures of the sampled Jacobians whose error is
+below \(10^{-12}\). The largest one-step gain over all edges and both maps is
+\(\kappa\) in Table~\ref{P-tab:stability} of the paper.
+
+The constant \(L_{\rm r}\) bounds the remainder of one sample for
+\(\|\bar y\|\le0.05\). Let \(s\) collect the two scaled state errors and the held
+input. On this ball, the scaled vector field is \(Js+w(s)\) with
+\(\|J\|_F\le8.1\) and \(\|w(s)\|\le11\|s\|^2\) for the CSTR, and
+\(\|J\|_F\le1.1\) and \(\|w(s)\|\le0.75\|s\|^2\) for the bioreactor, which
+follow from bounds of the first and second derivatives of the Arrhenius term and
+of the Haldane rate on the corresponding intervals of temperature and substrate.
+With \(L\ge\|J\|_F+0.05\,C\), where \(C\) is the constant of \(w\), the
+Gr\"onwall inequality bounds the remainder of the exact flow over one interval
+by \(\Delta Ce^{2L\Delta}\|s\|^2\). For the Runge--Kutta map with \(N\) substeps
+of length \(h=\Delta/N\) and \(a=Lh\), all stages remain within
+\(e^{(N+1)a}\|s\|\), and the remainder is at most
+\(\Delta Ce^{(2N+3)a}\|s\|^2\). Both bounds are below \(L_{\rm r}=9\) for the
+CSTR and \(L_{\rm r}=1.6\) for the bioreactor. As the register is linear, these
+are also the remainders of the augmented maps, and (\ref{P-eq:rho}) of the paper
+gives the radii \(\varrho\) of Table~\ref{P-tab:stability}.
+
+For the dual test, the CSTR graphs with no stored mode and with one stored mode
+were used, with all six sets of two pairs. The dual problem maximises \(t\)
+subject to \(Z_\epsilon\succeq tI\), \(-S_i\succeq tI\), the first condition of
+(\ref{P-eq:dual}) of the paper and \(\sum_\epsilon\operatorname{tr}Z_\epsilon=1\).
+The solutions were corrected so that the first condition holds exactly in
+rational arithmetic, and the second condition was then verified for both the
+exact and the Runge--Kutta linearisation.
+
+\section{Training of SAC, PPO and DDPG}\label{sup:training}
+The observation contains the scaled error, the normalised register, the command
+of the estimated age, the latest delay estimate and the five-step memory. The
+estimates are coded as binary vectors, which are zero before the first estimate.
+Each algorithm is trained for \(983{,}040\) transitions. The policy is tested
+every \(65{,}536\) steps on separate validation scenarios. The policy with the
+fewest violations is retained, and ties are broken by more settled runs and then
+by lower cost. The reward starts at \(5-\tfrac58(J_x+J_u)\). In training we add
+a reward of \(0.5\) for an admissible next state in the regulation bands. We
+subtract a fine tracking penalty with weights \(0.40\) and \(0.32\) for the
+reactor and bioreactor, respectively. It uses
+\(\chi(\min\{|e_i|/w_i^{\rm f},8\})\). The normalised squared change between
+consecutive issued commands has weights \(0.55\) and \(0.35\), each multiplied
+by \(n_d\). For each state, let \(\upsilon_i\) denote the absolute displacement
+from the target divided by the distance to the bound in that direction. We add
+\(1.5([\upsilon_i-0.65]_+/0.35)^2\) to the penalty. Termination subtracts \(6\).
+
+The networks have two hidden layers of \(128\) units, and eight training
+environments are used. PPO uses \(256\)-step rollouts, minibatches of \(256\), a
+clipping parameter of \(0.2\), a target KL divergence of \(0.03\), at most ten
+update epochs, GAE \(0.95\) and reward normalisation. Its Gaussian log standard
+deviation is reduced from \(-1.05\) to \(-2.6\). The learning rates of PPO, SAC
+and DDPG are \(3\times10^{-4}\), \(3\times10^{-4}\) and \(10^{-4}\). SAC and
+DDPG use batches of \(256\), a replay capacity of \(200{,}000\) transitions and
+start updates after \(4096\) steps. DDPG uses Gaussian action noise with
+standard deviation \(0.06\). The discount factor is \(0.99\).
+
+
+\section{Responses of All Controllers}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics{legend.pdf}\\[-2pt]
+\subfloat[]{\includegraphics[width=0.32\textwidth]{bio_periodic.pdf}}\hfill
+\subfloat[]{\includegraphics[width=0.32\textwidth]{bio_adt.pdf}}\hfill
+\subfloat[]{\includegraphics[width=0.32\textwidth]{bio_arbitrary.pdf}}
+\caption{Responses of all controllers for the bioreactor under (a) periodic, (b)
+ADT and (c) arbitrary switching, first \(40\) h.}
+\label{fig:bioresponses}
+\end{figure*}
+
+Fig.~\ref{fig:bioresponses} complements Fig.~\ref{P-fig:responses} of the paper
+with one test of the bioreactor for each switching signal. The process is slow,
+and the differences between the controllers are smaller than for the CSTR.
+
+
+\section{Results for Each Switching Signal and Delay Pattern}
+
+\begin{table*}[!t]
+\centering
+\caption{Settled tests for each switching signal and delay pattern.}
+\label{tab:patterns}
+\small
+\setlength{\tabcolsep}{6pt}
+\input{../simulations/unknown_results/patterns.tex}
+\end{table*}
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{Results if the delay changes jointly with the mode, \(90\) tests per
+controller. The median settling time is in min for the CSTR and in h for the
+bioreactor.}
+\label{tab:joint}
+\setlength{\tabcolsep}{4pt}
+\input{../simulations/unknown_results/joint.tex}
+\end{table}
+
+Table~\ref{tab:patterns} divides the tests of Section~\ref{P-sec:application} of the paper by
+switching signal and delay pattern. The proposed controller settles in nearly all
+tests of every group. Table~\ref{tab:joint} contains a second group of tests in
+which each mode has its own delay, so that the mode and the delay change at the
+same time. The proposed controller settles in all of them and has a lower cost
+than SAC for both processes. Predictor LQR has the lowest
+cost for the bioreactor, where the delay is constant between two mode changes.
+
+\section{Accuracy of the Estimates}
+
+The estimates were compared with the true values over all tests with the proposed
+controller. A sample is called distinguishable if every other mode, or every
+other pair of mode and age, predicts a state that differs by more than
+\(10^{-6}\) in scaled coordinates. For the CSTR, \(56\) per cent of the samples
+are distinguishable with respect to the mode and \(51\) per cent with respect to
+the pair. For the bioreactor, the values are \(57\) and \(52\) per cent. In these
+samples, the estimated mode is correct in \(99.9\) and \(97.9\) per cent of the
+cases, and the estimated pair in \(98.6\) and \(96.3\) per cent. The other
+estimates are previous pairs kept by (\ref{P-eq:margin}) of the paper. In the
+remaining samples, several pairs give transitions that differ by less than
+\(10^{-6}\). This threshold is a numerical criterion and does not decide whether
+the transitions are exactly equal. Theorem~\ref{P-thm:local} of the paper does
+not require the selected pair to be the true pair.
+
+\section{Effect of Measurement Noise}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics{legend.pdf}\\[-2pt]
+\subfloat[]{\includegraphics[width=0.245\textwidth]{noise_cstr_settled.pdf}}\hfill
+\subfloat[]{\includegraphics[width=0.245\textwidth]{noise_cstr_violations.pdf}}\hfill
+\subfloat[]{\includegraphics[width=0.245\textwidth]{noise_bio_settled.pdf}}\hfill
+\subfloat[]{\includegraphics[width=0.245\textwidth]{noise_bio_violations.pdf}}
+\caption{Effect of measurement noise. (a), (b) CSTR. (c), (d) Bioreactor.}
+\label{fig:noise}
+\end{figure*}
+
+To examine measurement errors, which are excluded by
+Assumption~\ref{P-ass:exact} of the paper, a Gaussian error with the standard deviation
+\(s_w\Lambda_x\) is added to the
+measured state, and the controllers are not trained again. For
+\(s_w=2\times10^{-3}\), the standard deviations are \(0.001\) mol/L and \(0.04\)
+K for the CSTR and \(0.001\) and \(0.002\) g/L for the bioreactor. As shown in
+Fig.~\ref{fig:noise}, the proposed controller settles in at least \(172\) of
+\(180\) CSTR tests and in all bioreactor tests up to this level, more than any
+other controller for the CSTR. For \(s_w=5\times10^{-3}\), it settles in \(120\)
+CSTR tests, compared with \(113\) for SAC, and in \(178\) bioreactor tests. For
+the largest level, the state leaves \(\mathbb X\) in \(18\) CSTR tests with the
+proposed controller and in \(25\) with SAC, and in no bioreactor test. The
+proposed controller settles in \(62\) and \(155\) tests, respectively, and SAC
+in \(51\) and \(163\).
+
+\section{Effect of the Weight \texorpdfstring{\(\lambda\)}{lambda}}
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Effect of the weight \(\lambda\) on the CSTR, averaged over
+\(20\) training runs.}
+\label{tab:weights}
+\setlength{\tabcolsep}{4pt}
+\input{../simulations/unknown_results/weights.tex}
+\end{table}
+
+The weight \(\lambda\) in (\ref{P-eq:search}) of the paper determines how strongly the learning
+penalises a policy that improves for only one of the two delay schedules.
+Table~\ref{tab:weights} shows that the results change little for
+\(\lambda\le0.4\). The value \(\lambda=0.2\) is used in all other tests. It
+provides the guarantee of Proposition~\ref{P-prop:accept} of the paper over a range of schedule
+weights with the same share of settled tests as \(\lambda=0\) and a slightly
+lower cost.
+
+\end{document}

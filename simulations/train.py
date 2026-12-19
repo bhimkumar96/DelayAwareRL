@@ -140,45 +140,54 @@ def linear_schedule(initial):
     return lambda progress: initial * (0.1 + 0.9 * progress)
 
 
-def build(algo, plant, d, obs, seed, profile="standard"):
+def build(algo, plant, d, obs, seed, profile="standard", *, env_factory=None,
+          device=None, learning_rate=None, policy=None, policy_options=None):
     reset_profile = "anchored" if profile in ("tuned", "tuned2") else "broad"
-    mk = lambda: DelaySwitchedEnv(plant, d, obs, "mixed", True,
-                                  reset_profile=reset_profile)  # noqa: E731
+    policy_options = policy_options or {}
+    if env_factory is None:
+        def env_factory(reward_scale):
+            return DelaySwitchedEnv(plant, d, obs, "mixed", True,
+                                    reward_scale=reward_scale, reset_profile=reset_profile)
+
     if algo == "PPO":
+        def mk():
+            return env_factory(1.0)
+
         venv = VecNormalize(DummyVecEnv([mk for _ in range(8)]), norm_obs=False, norm_reward=True, gamma=0.99)
-        return PPO(TanhMeanPolicy, venv, learning_rate=3e-4, n_steps=256, batch_size=256, n_epochs=10,
+        return PPO(policy or TanhMeanPolicy, venv, learning_rate=learning_rate or 3e-4,
+                   n_steps=256, batch_size=256, n_epochs=10,
                    gae_lambda=0.95, gamma=0.99, clip_range=0.2, target_kl=0.03,
-                   policy_kwargs=dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), log_std_init=-1.0),
-                   seed=seed, verbose=0, device="cpu")
-    env = DelaySwitchedEnv(plant, d, obs, "mixed", True,
-                           reward_scale=0.2 if algo == "DDPG" else 1.0,
-                           reset_profile=reset_profile)
+                   policy_kwargs=dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), log_std_init=-1.0,
+                                      **policy_options),
+                   seed=seed, verbose=0, device=device or "cpu")
+    env = env_factory(0.2 if algo == "DDPG" else 1.0)
     if algo == "SAC":
         tuned = profile == "tuned"
-        return SAC("MlpPolicy", env,
-                   learning_rate=linear_schedule(3e-4) if tuned else 3e-4,
+        return SAC(policy or "MlpPolicy", env,
+                   learning_rate=learning_rate or (linear_schedule(3e-4) if tuned else 3e-4),
                    learning_starts=10_000 if tuned else 2000, batch_size=256,
                    buffer_size=500_000 if tuned else 200_000, tau=0.005, gamma=0.99,
                    ent_coef="auto_0.05" if tuned else "auto",
                    target_entropy=-2.0 if tuned else "auto",
-                   policy_kwargs=dict(net_arch=[256, 256]), seed=seed, verbose=0,
-                   device="cuda" if tuned and torch.cuda.is_available() else "cpu")
+                   policy_kwargs=dict(net_arch=[256, 256], **policy_options), seed=seed, verbose=0,
+                   device=device or ("cuda" if tuned and torch.cuda.is_available() else "cpu"))
     if algo == "DDPG":
         tuned = profile in ("tuned", "tuned2")
         smooth = profile == "tuned2"
         noise = NormalActionNoise(np.zeros(1), (0.04 if smooth else (0.08 if tuned else 0.05)) * np.ones(1))
-        model = DDPG("MlpPolicy", env,
-                    learning_rate=linear_schedule(3e-5 if smooth else 5e-5) if tuned else 1e-4,
+        model = DDPG(policy or "MlpPolicy", env,
+                    learning_rate=learning_rate or
+                    (linear_schedule(3e-5 if smooth else 5e-5) if tuned else 1e-4),
                     learning_starts=20_000 if smooth else (10_000 if tuned else 2000),
                     batch_size=512 if smooth else 256,
                     buffer_size=500_000 if tuned else 200_000,
                     tau=0.001 if smooth else (0.002 if tuned else 0.005),
                     gamma=0.99, train_freq=1, gradient_steps=1,
                     action_noise=noise,
-                    policy_kwargs=(dict(net_arch=[128, 128], activation_fn=torch.nn.Tanh)
-                                   if smooth else dict(net_arch=[256, 256])),
+                    policy_kwargs=(dict(net_arch=[128, 128], activation_fn=torch.nn.Tanh, **policy_options)
+                                   if smooth else dict(net_arch=[256, 256], **policy_options)),
                     seed=seed, verbose=0,
-                    device="cuda" if tuned and torch.cuda.is_available() else "cpu")
+                    device=device or ("cuda" if tuned and torch.cuda.is_available() else "cpu"))
         model._tuning_noise = noise
         return model
     raise ValueError(algo)
